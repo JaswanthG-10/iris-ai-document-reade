@@ -1,17 +1,15 @@
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { 
-  Sparkles, 
-  FileText, 
-  Zap, 
-  HelpCircle, 
-  Scale, 
-  Clock, 
-  PhoneCall, 
-  BookOpen, 
+import {
+  FileText,
+  ListChecks,
+  HelpCircle,
+  Scale,
+  Clock,
+  PhoneCall,
+  BookOpen,
   ArrowRight,
-  Search,
-  SlidersHorizontal
+  Search
 } from "lucide-react";
 
 interface PromptLibraryPageProps {
@@ -27,127 +25,98 @@ export const PromptLibraryPage: React.FC<PromptLibraryPageProps> = ({ onSelectPr
   const prompts = [
     {
       id: "summarize",
-      title: "Executive Document Summary",
+      title: "Executive document summary",
       category: "Executive",
       icon: FileText,
-      color: "from-indigo-500/20 to-purple-500/20 text-indigo-400 border-indigo-500/30",
-      description: "Generate a comprehensive overall executive summary highlighting core findings, key takeaways, and main objectives.",
+      description: "Produce a structured summary covering core findings, key takeaways, and main objectives.",
       prompt: "Summarize this document and present a comprehensive executive summary."
     },
     {
       id: "action-items",
-      title: "Extract Action Tasks & Owners",
+      title: "Action items and owners",
       category: "Tasks",
-      icon: Zap,
-      color: "from-amber-500/20 to-orange-500/20 text-amber-400 border-amber-500/30",
-      description: "Identify all actionable tasks, deliverables, next steps, assigned owners, and required operational follow-ups.",
+      icon: ListChecks,
+      description: "Identify deliverables, next steps, assigned owners, and operational follow-ups.",
       prompt: "Extract all key action items, tasks, next steps, and deliverables mentioned in this document."
     },
     {
       id: "explain-jargon",
-      title: "Explain Jargon & Acronyms",
+      title: "Plain-language glossary",
       category: "Extraction",
       icon: BookOpen,
-      color: "from-cyan-500/20 to-teal-500/20 text-cyan-400 border-cyan-500/30",
-      description: "Detect complex technical terms, acronyms, and industry jargon, providing simplified plain-English explanations.",
+      description: "Detect technical terms and acronyms and explain them in straightforward language.",
       prompt: "Identify complex technical terms or acronyms in this document and explain them in plain language."
     },
     {
       id: "generate-faq",
-      title: "Generate FAQs & Answer Keys",
+      title: "Structured FAQ",
       category: "Extraction",
       icon: HelpCircle,
-      color: "from-purple-500/20 to-pink-500/20 text-purple-400 border-purple-500/30",
-      description: "Automatically construct a structured list of Frequently Asked Questions (FAQs) based directly on document text.",
+      description: "Construct five frequently asked questions answered directly from document text.",
       prompt: "Generate a structured FAQ list of the top 5 questions answered in this document with concise verified answers."
     },
     {
       id: "compare-docs",
-      title: "Compare & Contrast Analysis",
+      title: "Cross-document comparison",
       category: "Analysis",
       icon: Scale,
-      color: "from-emerald-500/20 to-teal-500/20 text-emerald-400 border-emerald-500/30",
-      description: "Perform comparative analysis across documents to highlight key contrasts, overlaps, and conflicting details.",
+      description: "Contrast agreements, specifications, overlaps, and conflicting statements across files.",
       prompt: "Perform a comparative analysis contrasting key differences, overlaps, and points across the documents."
     },
     {
       id: "find-deadlines",
-      title: "Milestone & Deadline Tracker",
+      title: "Milestones and deadlines",
       category: "Schedules",
       icon: Clock,
-      color: "from-rose-500/20 to-red-500/20 text-rose-400 border-rose-500/30",
-      description: "Locate all operational milestones, contractual deadlines, submission dates, and expiration schedules.",
+      description: "Locate contractual deadlines, submission dates, and schedule commitments.",
       prompt: "Extract all dates, operational deadlines, milestones, and schedule commitments found in this document."
     },
     {
       id: "extract-contacts",
-      title: "Extract Contacts & Emails",
+      title: "Contacts and directory",
       category: "Extraction",
       icon: PhoneCall,
-      color: "from-blue-500/20 to-indigo-500/20 text-blue-400 border-blue-500/30",
-      description: "Extract all contact details including email addresses, phone numbers, office locations, and point-of-contact names.",
+      description: "List email addresses, phone numbers, office locations, and named contacts.",
       prompt: "Parse and list all contact details, email addresses, phone numbers, and names mentioned in the document."
     }
   ];
 
   const filteredPrompts = prompts.filter((p) => {
     const matchesCategory = selectedCategory === "All" || p.category === selectedCategory;
-    const matchesSearch = p.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          p.description.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch =
+      p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      p.description.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesCategory && matchesSearch;
   });
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: { staggerChildren: 0.06 }
-    }
-  };
-
-  const cardVariants = {
-    hidden: { opacity: 0, y: 15 },
-    show: { opacity: 1, y: 0 }
-  };
-
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="space-y-8 max-w-7xl mx-auto p-6 font-sans select-none text-[#EDEFF7] relative z-10"
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-6 max-w-7xl mx-auto p-6 font-sans text-ink"
     >
-      {/* Header Banner */}
-      <motion.div
-        initial={{ y: -15, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        className="p-8 rounded-3xl bg-[#12151F] border border-[#232838] shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden"
-      >
-        <div className="space-y-2 max-w-2xl">
-          <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#6E6BFF]/15 border border-[#6E6BFF]/30 text-[#6E6BFF] text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5 animate-pulse" /> AI Views & Automated Intelligence
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            Iris View AI Tool Suite
-          </h1>
-          <p className="text-xs sm:text-sm text-[#8A90A6] leading-relaxed">
-            Click any automated prompt view below to execute instant grounded RAG document intelligence.
-          </p>
-        </div>
-      </motion.div>
+      {/* Page Header */}
+      <div className="pb-6 border-b border-hairline space-y-1">
+        <h1 className="text-2xl sm:text-3xl font-medium text-ink tracking-tight">
+          Analysis views
+        </h1>
+        <p className="text-sm text-ink-secondary">
+          Select a preset workflow to run a citation-backed query across your indexed documents
+        </p>
+      </div>
 
-      {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl bg-[#12151F] border border-[#232838] shadow-lg">
-        {/* Category Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto pb-2 sm:pb-0 scrollbar-none">
-          <SlidersHorizontal size={14} className="text-[#6E6BFF] mr-1 shrink-0" />
+      {/* Category Filter & Search */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
           {categories.map((cat) => (
             <button
               key={cat}
               onClick={() => setSelectedCategory(cat)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 ${
+              className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors duration-150 shrink-0 ${
                 selectedCategory === cat
-                  ? "bg-[#6E6BFF] text-white shadow-md"
-                  : "bg-[#1A1E2B] text-[#8A90A6] hover:text-white border border-[#232838]"
+                  ? "bg-accent text-accent-fg"
+                  : "bg-surface text-ink-secondary hover:text-ink border border-hairline"
               }`}
             >
               {cat}
@@ -155,66 +124,62 @@ export const PromptLibraryPage: React.FC<PromptLibraryPageProps> = ({ onSelectPr
           ))}
         </div>
 
-        {/* Search Bar */}
         <div className="relative w-full sm:w-72">
-          <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6E6BFF]" />
+          <Search
+            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none"
+            strokeWidth={1.5}
+          />
           <input
             type="text"
-            placeholder="Search AI tools & prompts..."
+            placeholder="Search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#1A1E2B] border border-[#232838] focus:border-[#6E6BFF] text-xs rounded-xl pl-9 pr-4 py-2 text-white placeholder-[#8A90A6] focus:outline-none transition-all"
+            className="w-full h-9 bg-surface border border-hairline focus:border-accent text-sm rounded-lg pl-9 pr-3 text-ink placeholder-ink-muted focus:outline-none transition-colors"
           />
         </div>
       </div>
 
-      {/* AI Tool Prompt Cards Grid */}
-      <motion.div
-        variants={containerVariants}
-        initial="hidden"
-        animate="show"
-        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
-      >
+      {/* Prompt Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredPrompts.map((p) => {
           const Icon = p.icon;
           return (
-            <motion.div
+            <div
               key={p.id}
-              variants={cardVariants}
-              whileHover={{ scale: 1.02, y: -3 }}
-              transition={{ type: "spring", stiffness: 400, damping: 25 }}
               onClick={() => onSelectPrompt(p.prompt)}
-              className="p-6 rounded-2xl bg-[#12151F] border border-[#232838] hover:border-[#6E6BFF]/40 shadow-xl cursor-pointer flex flex-col justify-between space-y-4 group transition-all"
+              className="p-5 rounded-xl bg-surface border border-hairline hover:border-[var(--border-strong)] hover:bg-raised/30 shadow-[var(--shadow-card)] cursor-pointer flex flex-col justify-between gap-5 transition-[background-color,border-color] duration-150 ease-editorial group"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className={`w-10 h-10 rounded-2xl border bg-gradient-to-br flex items-center justify-center ${p.color}`}>
-                    <Icon className="w-5 h-5" />
+                  <div className="w-9 h-9 rounded-lg bg-raised border border-hairline flex items-center justify-center text-ink-secondary">
+                    <Icon className="w-4 h-4" strokeWidth={1.5} />
                   </div>
-                  <span className="px-2.5 py-0.5 text-[10px] font-bold rounded-full bg-[#1A1E2B] border border-[#232838] text-[#8A90A6]">
+                  <span className="px-2 py-0.5 text-xs font-medium rounded-md bg-raised border border-hairline text-ink-muted">
                     {p.category}
                   </span>
                 </div>
 
-                <h3 className="text-base font-bold text-white group-hover:text-[#3FD0C9] transition-colors">
-                  {p.title}
-                </h3>
-
-                <p className="text-xs text-[#8A90A6] leading-relaxed">
-                  {p.description}
-                </p>
+                <div className="space-y-1">
+                  <h2 className="text-base font-medium text-ink">
+                    {p.title}
+                  </h2>
+                  <p className="text-xs text-ink-secondary leading-relaxed">
+                    {p.description}
+                  </p>
+                </div>
               </div>
 
-              <div className="pt-3 border-t border-[#232838] flex items-center justify-between">
-                <span className="text-[10px] font-mono text-[#5A6078] uppercase tracking-wider">Instant RAG Run</span>
-                <span className="px-3 py-1.5 rounded-xl bg-[#6E6BFF]/10 text-[#6E6BFF] border border-[#6E6BFF]/30 group-hover:bg-[#6E6BFF] group-hover:text-white text-xs font-bold transition-all flex items-center gap-1.5">
-                  Execute Tool <ArrowRight size={13} />
+              <div className="pt-3 border-t border-hairline flex items-center justify-between text-xs">
+                <span className="text-ink-muted">Run in chat console</span>
+                <span className="font-medium text-accent-ink flex items-center gap-1 group-hover:translate-x-0.5 transition-transform duration-150">
+                  <span>Run view</span>
+                  <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
                 </span>
               </div>
-            </motion.div>
+            </div>
           );
         })}
-      </motion.div>
+      </div>
     </motion.div>
   );
 };

@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
@@ -7,28 +8,31 @@ export default {
   theme: {
     extend: {
       colors: {
-        darkBg: "#0B0D11",       // Genuinely dark near-black canvas
-        darkPanel: "#131720",    // Layered glass panels background
-        brandCyan: "#00E5FF",    // Deep cyan accent
-        brandIndigo: "#6366F1",  // Electric indigo active tracer
+        canvas: "var(--bg-base)",
+        deepest: "var(--bg-deepest)",
+        surface: "var(--bg-surface)",
+        raised: "var(--bg-raised)",
+        hairline: "var(--border-hairline)",
+        ink: {
+          DEFAULT: "var(--text-primary)",
+          secondary: "var(--text-secondary)",
+          muted: "var(--text-muted)",
+        },
+        accent: {
+          DEFAULT: "var(--accent)",
+          hover: "var(--accent-hover)",
+          fg: "var(--accent-fg)",
+          soft: "var(--accent-soft)",
+          ink: "var(--accent-ink)",
+        },
       },
       fontFamily: {
-        sans: ['Outfit', 'Inter', 'sans-serif'],
+        sans: ['"Instrument Sans"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
-      animation: {
-        'scan': 'scan 3s linear infinite',
-        'pulse-soft': 'pulseSoft 2s ease-in-out infinite',
+      transitionTimingFunction: {
+        editorial: 'cubic-bezier(0.22, 1, 0.36, 1)',
       },
-      keyframes: {
-        scan: {
-          '0%': { transform: 'translateY(-100%)' },
-          '100%': { transform: 'translateY(100%)' },
-        },
-        pulseSoft: {
-          '0%, 100%': { opacity: '0.4' },
-          '50%': { opacity: '1', filter: 'drop-shadow(0 0 4px rgba(0, 229, 255, 0.4))' },
-        }
-      }
     },
   },
   plugins: [],

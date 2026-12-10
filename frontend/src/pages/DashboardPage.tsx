@@ -1,19 +1,17 @@
 import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { useAuth } from "../context/AuthContext";
 import { docApi, chatApi } from "../services/api";
 import type { Document, Conversation } from "../types";
 import { UploadModal } from "../components/documents/UploadModal";
-import { 
-  FileText, 
-  Upload, 
-  MessageSquare, 
-  Sparkles, 
-  Clock, 
-  HardDrive, 
-  FileCheck, 
+import { Button, Badge } from "../components/ui/DesignSystem";
+import {
+  FileText,
+  Upload,
   ArrowRight,
-  TrendingUp
+  ListChecks,
+  BookOpen,
+  HelpCircle,
+  FileSearch
 } from "lucide-react";
 
 interface DashboardPageProps {
@@ -29,7 +27,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onNavigateTab,
   onUploadSuccess
 }) => {
-  const { user } = useAuth();
   const [documents, setDocuments] = useState<Document[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -52,191 +49,182 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   }, []);
 
   const readyDocs = documents.filter((d) => d.status === "Ready");
-  const recentDocs = documents.slice(0, 4);
+  const recentDocs = documents.slice(0, 6);
+  const totalMb = (documents.reduce((acc, d) => acc + (d.size_bytes || 0), 0) / (1024 * 1024)).toFixed(1);
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: { staggerChildren: 0.08 }
+  const quickTools = [
+    {
+      label: "Executive summary",
+      meta: "Overview and key findings",
+      query: "Summarize this document and present an executive summary.",
+      icon: FileSearch
+    },
+    {
+      label: "Action items",
+      meta: "Tasks, deliverables, and owners",
+      query: "Extract all key action items, tasks, and responsibilities.",
+      icon: ListChecks
+    },
+    {
+      label: "Study flashcards",
+      meta: "Concept review Q&A deck",
+      query: "Generate interactive study flashcards from the text.",
+      icon: BookOpen
+    },
+    {
+      label: "Comprehension quiz",
+      meta: "5 questions with answer keys",
+      query: "Create a 5-question comprehension quiz with answer keys.",
+      icon: HelpCircle
     }
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, y: 15 },
-    show: { opacity: 1, y: 0 }
-  };
+  ];
 
   return (
     <motion.div
-      variants={containerVariants}
-      initial="hidden"
-      animate="show"
-      className="space-y-8 max-w-7xl mx-auto p-6 font-sans select-none text-[#EDEFF7] relative z-10"
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-8 max-w-7xl mx-auto p-6 font-sans text-ink"
     >
-      {/* 1. WELCOME HERO BANNER */}
-      <motion.div
-        variants={itemVariants}
-        className="p-8 rounded-3xl bg-[#12151F] border border-[#232838] shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden group"
-      >
-        <div className="space-y-3 max-w-2xl relative z-10">
-          <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#6E6BFF]/10 text-[#6E6BFF] text-xs font-semibold border border-[#6E6BFF]/30 shadow-sm">
-            <Sparkles className="w-3.5 h-3.5 animate-pulse" /> AI Document Workspace
-          </span>
-
-          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            Welcome back, <span className="bg-gradient-to-r from-[#6E6BFF] via-[#3FD0C9] to-white bg-clip-text text-transparent">{user?.name || "Architect"}</span>
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-hairline">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-medium text-ink tracking-tight">
+            Overview
           </h1>
-
-          <p className="text-xs sm:text-sm text-[#8A90A6] leading-relaxed">
-            Upload your documents and let AI help you understand them instantly. Ask questions, generate summaries, and find key insights across your files.
+          <p className="text-sm text-ink-secondary">
+            Manage indexed documents, inspect passage status, and run citation-backed analyses
           </p>
         </div>
 
-        <motion.button
-          whileHover={{ scale: 1.03, y: -1 }}
-          whileTap={{ scale: 0.97 }}
-          onClick={() => setUploadOpen(true)}
-          className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#6E6BFF] to-[#3FD0C9] text-white font-bold text-xs sm:text-sm flex items-center gap-2.5 shadow-lg shadow-indigo-500/25 shrink-0 hover:shadow-indigo-500/40 transition-all relative z-10"
-        >
-          <Upload className="w-4 h-4" />
-          <span>Upload Document</span>
-        </motion.button>
-      </motion.div>
-
-      {/* 2. STATS CARDS GRID */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        {[
-          { label: "Total Indexed Documents", val: documents.length, icon: FileText, color: "#6E6BFF" },
-          { label: "Ready Knowledge Base", val: readyDocs.length, icon: FileCheck, color: "#3FD0C9" },
-          { label: "Active AI Chat Threads", val: conversations.length, icon: MessageSquare, color: "#A855F7" },
-          { label: "Knowledge Core Storage", val: `${(documents.reduce((acc, d) => acc + d.size_bytes, 0) / (1024 * 1024)).toFixed(1)} MB`, icon: HardDrive, color: "#3B82F6" }
-        ].map((stat, idx) => {
-          const Icon = stat.icon;
-          return (
-            <motion.div
-              key={idx}
-              variants={itemVariants}
-              whileHover={{ scale: 1.02, y: -2 }}
-              transition={{ type: "spring", stiffness: 400, damping: 30 }}
-              className="p-6 rounded-2xl bg-[#12151F] border border-[#232838] hover:border-[#6E6BFF]/40 shadow-lg space-y-3 relative group overflow-hidden"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#8A90A6]">{stat.label}</span>
-                <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center p-2"
-                  style={{ backgroundColor: `${stat.color}15`, color: stat.color }}
-                >
-                  <Icon className="w-4 h-4" />
-                </div>
-              </div>
-
-              <div className="flex items-baseline justify-between">
-                <p className="text-2xl font-black text-white tracking-tight">{stat.val}</p>
-                <span className="text-[11px] font-mono text-[#3FD0C9] flex items-center gap-0.5">
-                  <TrendingUp size={11} /> +100%
-                </span>
-              </div>
-            </motion.div>
-          );
-        })}
+        <Button onClick={() => setUploadOpen(true)} size="md" className="shrink-0 self-start sm:self-auto">
+          <Upload className="w-4 h-4" strokeWidth={1.5} />
+          <span>Upload document</span>
+        </Button>
       </div>
 
-      {/* 3. RECENT DOCUMENTS & QUICK PROMPTS GRID */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        {/* Left Column: Recent Documents */}
-        <motion.div variants={itemVariants} className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[#6E6BFF]" /> Recent Documents
-            </h2>
+      {/* Compact Stat Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          { label: "Indexed documents", val: documents.length, meta: "Total uploaded files" },
+          { label: "Ready for queries", val: readyDocs.length, meta: `${documents.length - readyDocs.length} processing or failed` },
+          { label: "Chat threads", val: conversations.length, meta: "Saved Q&A sessions" },
+          { label: "Corpus storage", val: `${totalMb} MB`, meta: "Vector & file footprint" }
+        ].map((stat, idx) => (
+          <div
+            key={idx}
+            className="p-5 rounded-xl bg-surface border border-hairline shadow-[var(--shadow-card)] flex flex-col justify-between gap-3"
+          >
+            <span className="text-xs font-medium text-ink-secondary">{stat.label}</span>
+            <p className="text-3xl font-medium text-ink tracking-tight tabular-nums leading-none">
+              {stat.val}
+            </p>
+            <span className="text-xs text-ink-muted tabular-nums">{stat.meta}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Main Asymmetric Split: Recent Documents (2 cols) + Quick Analyses (1 col) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Recent Documents */}
+        <section className="lg:col-span-2 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-medium text-ink">Recent documents</h2>
             {onNavigateToLibrary && (
               <button
                 onClick={onNavigateToLibrary}
-                className="text-xs font-semibold text-[#6E6BFF] hover:underline flex items-center gap-1"
+                className="text-xs font-medium text-accent-ink hover:underline flex items-center gap-1"
               >
-                View Library <ArrowRight size={13} />
+                <span>View library</span>
+                <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
               </button>
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {recentDocs.length === 0 ? (
-              <div className="sm:col-span-2 p-8 rounded-2xl bg-[#12151F]/80 border border-[#232838] text-center space-y-3">
-                <FileText className="w-8 h-8 text-[#5A6078] mx-auto animate-bounce" />
-                <p className="text-sm font-semibold text-[#8A90A6]">No documents uploaded yet</p>
-                <button
-                  onClick={() => setUploadOpen(true)}
-                  className="px-4 py-2 rounded-xl bg-[#6E6BFF]/10 text-[#6E6BFF] border border-[#6E6BFF]/30 text-xs font-bold hover:bg-[#6E6BFF]/20 transition-all"
-                >
-                  Upload First PDF
-                </button>
+          {recentDocs.length === 0 ? (
+            <div className="p-10 rounded-xl bg-surface border border-hairline text-center space-y-3">
+              <div className="w-10 h-10 rounded-lg bg-raised border border-hairline flex items-center justify-center mx-auto text-ink-muted">
+                <FileText className="w-5 h-5" strokeWidth={1.5} />
               </div>
-            ) : (
-              recentDocs.map((doc) => (
-                <motion.div
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-ink">No documents uploaded yet</p>
+                <p className="text-xs text-ink-muted">
+                  Upload a PDF, DOCX, or TXT file to begin querying with citations
+                </p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={() => setUploadOpen(true)}>
+                Upload first document
+              </Button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {recentDocs.map((doc) => (
+                <div
                   key={doc.id}
-                  whileHover={{ scale: 1.02, y: -2 }}
-                  whileTap={{ scale: 0.98 }}
                   onClick={() => onSelectDoc && onSelectDoc(doc.id)}
-                  className="p-5 rounded-2xl bg-[#12151F]/90 backdrop-blur-xl border border-[#232838] hover:border-[#6E6BFF]/40 shadow-lg cursor-pointer space-y-3 transition-all"
+                  className="p-4 rounded-xl bg-surface border border-hairline hover:border-[var(--border-strong)] hover:bg-raised/40 shadow-[var(--shadow-card)] cursor-pointer space-y-3 transition-[background-color,border-color] duration-150 ease-editorial"
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-[#6E6BFF]/10 text-[#6E6BFF] flex items-center justify-center shrink-0">
-                      <FileText size={16} />
+                    <div className="w-8 h-8 rounded-lg bg-raised border border-hairline text-ink-secondary flex items-center justify-center shrink-0">
+                      <FileText className="w-4 h-4" strokeWidth={1.5} />
                     </div>
-                    <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${
-                      doc.status === "Ready"
-                        ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                        : "bg-amber-500/10 text-amber-400 border-amber-500/30"
-                    }`}>
+                    <Badge variant={doc.status === "Ready" ? "emerald" : doc.status === "Failed" ? "rose" : "amber"}>
                       {doc.status}
-                    </span>
+                    </Badge>
                   </div>
 
-                  <div>
-                    <h3 className="text-sm font-bold text-white truncate">{doc.display_name}</h3>
-                    <p className="text-[11px] text-[#8A90A6]">{doc.file_type.toUpperCase()} • {(doc.size_bytes / 1024).toFixed(0)} KB</p>
+                  <div className="space-y-0.5 min-w-0">
+                    <h3 className="text-sm font-medium text-ink truncate" title={doc.display_name}>
+                      {doc.display_name}
+                    </h3>
+                    <p className="text-xs text-ink-muted font-mono tabular-nums">
+                      {doc.file_type.toUpperCase()} · {(doc.size_bytes / 1024).toFixed(0)} KB
+                    </p>
                   </div>
-                </motion.div>
-              ))
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Quick Analyses */}
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-medium text-ink">Quick analyses</h2>
+            {onNavigateTab && (
+              <button
+                onClick={() => onNavigateTab("prompts")}
+                className="text-xs font-medium text-ink-secondary hover:text-ink"
+              >
+                All views
+              </button>
             )}
           </div>
-        </motion.div>
 
-        {/* Right Column: AI Views & Quick Tool Actions */}
-        <motion.div variants={itemVariants} className="space-y-4">
-          <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2 px-1">
-            <Sparkles className="w-4 h-4 text-[#3FD0C9]" /> AI Tool Launchpad
-          </h2>
-
-          <div className="p-6 rounded-3xl bg-[#12151F]/90 backdrop-blur-xl border border-[#232838] shadow-xl space-y-4">
-            <p className="text-xs text-[#8A90A6]">Instantly trigger document analysis pipelines:</p>
-
-            {[
-              { label: "Executive Summary", query: "Summarize this document and present an executive summary.", icon: "📋" },
-              { label: "Key Action Items", query: "Extract all key action items, tasks, and responsibilities.", icon: "📋" },
-              { label: "Study Flashcards", query: "Generate interactive study flashcards from the text.", icon: "📇" },
-              { label: "Comprehension Quiz", query: "Create a 5-question comprehension quiz with answer keys.", icon: "🧪" }
-            ].map((tool, idx) => (
-              <motion.button
-                key={idx}
-                whileHover={{ scale: 1.02, x: 4 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={() => onNavigateTab && onNavigateTab("chat", tool.query)}
-                className="w-full p-3 rounded-2xl bg-[#1A1E2B] border border-[#232838] hover:border-[#6E6BFF]/40 text-left flex items-center justify-between text-xs font-semibold text-[#EDEFF7] transition-all"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span>{tool.icon}</span>
-                  <span>{tool.label}</span>
-                </div>
-                <ArrowRight size={13} className="text-[#6E6BFF]" />
-              </motion.button>
-            ))}
+          <div className="p-2 rounded-xl bg-surface border border-hairline shadow-[var(--shadow-card)] space-y-1">
+            {quickTools.map((tool, idx) => {
+              const Icon = tool.icon;
+              return (
+                <button
+                  key={idx}
+                  onClick={() => onNavigateTab && onNavigateTab("chat", tool.query)}
+                  className="w-full p-3 rounded-lg hover:bg-raised text-left flex items-center justify-between gap-3 transition-colors duration-150 ease-editorial group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-raised border border-hairline flex items-center justify-center text-ink-muted group-hover:text-ink shrink-0">
+                      <Icon className="w-4 h-4" strokeWidth={1.5} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-ink truncate">{tool.label}</div>
+                      <div className="text-xs text-ink-muted truncate">{tool.meta}</div>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-3.5 h-3.5 text-ink-muted group-hover:text-ink shrink-0" strokeWidth={1.5} />
+                </button>
+              );
+            })}
           </div>
-        </motion.div>
-
+        </section>
       </div>
 
       {uploadOpen && (

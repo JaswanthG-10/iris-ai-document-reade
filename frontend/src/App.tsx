@@ -15,7 +15,6 @@ import { TopHeader } from "./components/layout/TopHeader";
 import { CommandPalette } from "./components/ui/DesignSystem";
 import { UploadModal } from "./components/documents/UploadModal";
 import { AboutDeveloperModal } from "./components/ui/AboutDeveloperModal";
-import { NeuralBackground } from "./components/ui/NeuralBackground";
 import { docApi } from "./services/api";
 import type { Document, NavigationTab } from "./types";
 
@@ -63,8 +62,8 @@ const AppContent: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-950">
-        <span className="w-10 h-10 border-2 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-canvas">
+        <span className="w-7 h-7 border-2 border-hairline border-t-accent rounded-full animate-spin" />
       </div>
     );
   }
@@ -82,7 +81,7 @@ const AppContent: React.FC = () => {
   };
 
   const handleDeleteDoc = async (id: number) => {
-    if (!confirm("Are you sure you want to purge this document and all its vector embeddings?")) return;
+    if (!confirm("Delete this document and its indexed passages?")) return;
     try {
       await docApi.delete(id);
       if (selectedDocId === id) setSelectedDocId(null);
@@ -100,7 +99,7 @@ const AppContent: React.FC = () => {
   const handleCommandAction = (action: string) => {
     if (action === "upload") {
       setUploadOpen(true);
-    } else if (["dashboard", "library", "chat", "prompts", "docs", "settings", "landing"].includes(action)) {
+    } else if (["dashboard", "library", "chat", "prompts", "settings"].includes(action)) {
       setActiveTab(action as NavigationTab);
       setSelectedDocId(null);
     }
@@ -109,8 +108,7 @@ const AppContent: React.FC = () => {
   const selectedDocument = documents.find((d) => d.id === selectedDocId);
 
   return (
-    <div className="flex h-screen w-screen bg-[#0A0D14] font-sans text-slate-100 overflow-hidden relative">
-      <NeuralBackground />
+    <div className="flex h-screen w-screen bg-canvas font-sans text-ink overflow-hidden relative">
       <Sidebar
         activeTab={activeTab}
         setActiveTab={(tab) => {
@@ -133,14 +131,14 @@ const AppContent: React.FC = () => {
           onToggleMobileMenu={() => setMobileMenuOpen(!mobileMenuOpen)}
         />
 
-        <div className="flex-1 overflow-y-auto">
+        <main className="flex-1 overflow-y-auto bg-canvas">
           <AnimatePresence mode="wait">
             <motion.div
               key={selectedDocId ? `doc-${selectedDocId}` : activeTab}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.15, ease: "easeOut" }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
               className="h-full"
             >
               {selectedDocument ? (
@@ -180,7 +178,7 @@ const AppContent: React.FC = () => {
               )}
             </motion.div>
           </AnimatePresence>
-        </div>
+        </main>
       </div>
 
       <CommandPalette

@@ -7,9 +7,20 @@ import { KnowledgeGraph } from "../components/common/KnowledgeGraph";
 import { AIToolsHubModal } from "../components/ui/AIToolsHubModal";
 import { RAGSummaryReport } from "../components/ui/RAGSummaryReport";
 import { AIProcessingIndicator } from "../components/ui/AIProcessingIndicator";
-import { 
-  MessageSquare, Plus, Trash2, Send, Edit2, Check, X, FileText, 
-  BookOpen, Sparkles, Copy, RotateCcw
+import { Button } from "../components/ui/DesignSystem";
+import {
+  MessageSquare,
+  Plus,
+  Trash2,
+  Send,
+  Edit2,
+  Check,
+  X,
+  FileText,
+  BookOpen,
+  Copy,
+  RotateCcw,
+  SlidersHorizontal
 } from "lucide-react";
 
 interface ChatPageProps {
@@ -21,26 +32,19 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
   const [activeConvId, setActiveConvId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [documents, setDocuments] = useState<Document[]>([]);
-  
-  // Scoped search filter
+
   const [selectedDocIds, setSelectedDocIds] = useState<number[]>([]);
   const [showDocSelector, setShowDocSelector] = useState(false);
   const [toolsModalOpen, setToolsModalOpen] = useState(false);
   const [showMobileThreads, setShowMobileThreads] = useState(false);
 
-  // Loading and inputs
   const [inputMsg, setInputMsg] = useState(initialPrompt || "");
   const [loading, setLoading] = useState(false);
   const [loadingConvs, setLoadingConvs] = useState(true);
-  
-  // Renaming chat state
+
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [renameTitle, setRenameTitle] = useState("");
-
-  // Copy feedback state
   const [copiedId, setCopiedId] = useState<number | null>(null);
-
-  // Hover state for highlighting cited documents in graph
   const [hoveredSource, setHoveredSource] = useState<MessageSource | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -105,7 +109,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
 
   const handleCreateChat = async () => {
     try {
-      const newChat = await chatApi.createConversation(`Chat Session #${conversations.length + 1}`);
+      const newChat = await chatApi.createConversation(`Session ${conversations.length + 1}`);
       setConversations([newChat, ...conversations]);
       setActiveConvId(newChat.id);
     } catch (err) {
@@ -144,7 +148,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
     let targetConvId = activeConvId;
     if (targetConvId === null) {
       try {
-        const newChat = await chatApi.createConversation(`Analysis Session #${conversations.length + 1}`);
+        const newChat = await chatApi.createConversation(`Analysis ${conversations.length + 1}`);
         setConversations((prev) => [newChat, ...prev]);
         setActiveConvId(newChat.id);
         targetConvId = newChat.id;
@@ -173,8 +177,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
         reply = await chatApi.submitQuestion(targetConvId, userText, selectedDocIds);
       } catch (submitErr: any) {
         if (submitErr.message && submitErr.message.includes("Conversation not found")) {
-          // Self-healing: create fresh conversation thread and retry
-          const freshChat = await chatApi.createConversation(`Analysis Session #${conversations.length + 1}`);
+          const freshChat = await chatApi.createConversation(`Analysis ${conversations.length + 1}`);
           setConversations((prev) => [freshChat, ...prev]);
           setActiveConvId(freshChat.id);
           targetConvId = freshChat.id;
@@ -243,14 +246,13 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
               key={index}
               onMouseEnter={() => setHoveredSource(targetSource)}
               onMouseLeave={() => setHoveredSource(null)}
-              className={`inline-flex items-center gap-1 mx-0.5 px-2 py-0.5 rounded text-xs font-mono font-bold cursor-pointer transition-all ${
+              className={`inline-flex items-center gap-1 mx-0.5 px-1.5 py-0.5 rounded text-[11px] font-mono font-medium cursor-pointer transition-colors duration-150 ${
                 isHovered
-                  ? "bg-purple-500 text-white shadow-md scale-105"
-                  : "bg-purple-500/10 text-purple-600 dark:text-purple-300 border border-purple-500/30 hover:bg-purple-500/20"
+                  ? "bg-accent text-accent-fg"
+                  : "bg-accent-soft text-accent-ink border border-accent/20"
               }`}
-              title={`Cited from ${docObj?.display_name || "Document"} (Page ${targetSource.page_number || 1})`}
+              title={`${docObj?.display_name || "Document"} (p. ${targetSource.page_number || 1})`}
             >
-              <FileText size={10} />
               {part}
             </span>
           );
@@ -260,73 +262,78 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
     });
   };
 
+  const activeThread = conversations.find((c) => c.id === activeConvId);
+
   return (
-    <div className="flex h-[calc(100vh-64px)] w-full overflow-hidden bg-slate-950 font-sans relative">
-      
-      {/* Mobile Threads Modal Drawer Overlay */}
+    <div className="flex h-full w-full overflow-hidden bg-canvas font-sans relative text-ink">
+      {/* Mobile Threads Drawer */}
       {showMobileThreads && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-40 md:hidden flex justify-start">
-          <div className="w-[85vw] max-w-xs h-full bg-[#0F131C] border-r border-white/10 p-4 flex flex-col justify-between">
-            <div className="flex items-center justify-between pb-3 border-b border-white/5">
-              <h2 className="text-xs font-bold text-white font-mono uppercase tracking-wider flex items-center gap-2">
-                <MessageSquare size={14} className="text-purple-400" /> Active Threads
-              </h2>
+        <div
+          className="fixed inset-0 bg-black/50 backdrop-blur-[2px] z-40 md:hidden flex justify-start"
+          onClick={() => setShowMobileThreads(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-[82vw] max-w-xs h-full bg-deepest border-r border-hairline p-4 flex flex-col gap-4"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-hairline">
+              <h2 className="text-sm font-medium text-ink">Threads</h2>
               <button
                 onClick={() => setShowMobileThreads(false)}
-                className="text-gray-400 hover:text-white p-1"
+                aria-label="Close threads"
+                className="text-ink-muted hover:text-ink p-1 rounded-lg"
               >
-                <X size={16} />
+                <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-1.5 pt-3 font-mono">
-              <button
-                onClick={() => {
-                  handleCreateChat();
-                  setShowMobileThreads(false);
-                }}
-                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md mb-3"
-              >
-                <Plus size={14} /> New Chat Session
-              </button>
+            <Button
+              size="sm"
+              onClick={() => {
+                handleCreateChat();
+                setShowMobileThreads(false);
+              }}
+              className="w-full"
+            >
+              <Plus className="w-4 h-4" strokeWidth={1.5} />
+              <span>New thread</span>
+            </Button>
 
+            <div className="flex-1 overflow-y-auto space-y-1">
               {conversations.map((conv) => (
-                <div
+                <button
                   key={conv.id}
                   onClick={() => {
                     setActiveConvId(conv.id);
                     setShowMobileThreads(false);
                   }}
-                  className={`flex items-center justify-between p-2.5 rounded-xl text-xs cursor-pointer border ${
+                  className={`w-full h-9 flex items-center gap-2 px-2.5 rounded-lg text-xs text-left transition-colors ${
                     activeConvId === conv.id
-                      ? "bg-purple-500/10 border-purple-500/30 text-purple-300 font-bold"
-                      : "border-transparent text-gray-400 hover:bg-white/5"
+                      ? "bg-raised border border-hairline text-ink font-medium"
+                      : "text-ink-secondary hover:bg-raised/60"
                   }`}
                 >
+                  <MessageSquare className="w-3.5 h-3.5 text-ink-muted shrink-0" strokeWidth={1.5} />
                   <span className="truncate">{conv.title}</span>
-                </div>
+                </button>
               ))}
             </div>
           </div>
         </div>
       )}
 
-      {/* Desktop Left Sidebar Pane: Threads & Dynamic Knowledge Mesh Graph */}
-      <div className="hidden md:flex w-80 border-r border-white/5 flex-col justify-between p-4 bg-[#0F131C] shrink-0 select-none">
+      {/* Desktop Left Threads & Document Map Pane */}
+      <aside className="hidden md:flex w-72 border-r border-hairline flex-col justify-between p-4 bg-deepest shrink-0 select-none">
         <div className="space-y-4 flex-1 flex flex-col min-h-0">
-          
-          {/* New Chat Button */}
-          <button
-            onClick={handleCreateChat}
-            className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md hover:brightness-105 active:scale-[0.98] transition-all font-mono"
-          >
-            <Plus size={16} /> New Chat Session
-          </button>
+          <Button onClick={handleCreateChat} size="md" className="w-full">
+            <Plus className="w-4 h-4" strokeWidth={1.5} />
+            <span>New thread</span>
+          </Button>
 
-          {/* Interactive Knowledge Graph Canvas Container */}
-          <div className="h-44 rounded-2xl bg-slate-900 border border-white/5 overflow-hidden relative shadow-inner shrink-0">
-            <div className="absolute top-2 left-2 z-10 text-[10px] font-mono font-bold text-purple-400 uppercase tracking-wider bg-slate-950/80 px-2 py-0.5 rounded border border-purple-500/20">
-              Topology Map
+          {/* Document Map Canvas */}
+          <div className="h-44 rounded-xl bg-surface border border-hairline overflow-hidden relative shrink-0">
+            <div className="absolute top-2.5 left-3 z-10 text-[11px] font-medium text-ink-muted bg-surface/90 px-2 py-0.5 rounded border border-hairline">
+              Corpus map
             </div>
             <KnowledgeGraph
               documents={documents}
@@ -334,19 +341,20 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
             />
           </div>
 
-          {/* Conversations Thread List */}
-          <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 font-mono">
-            <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider px-2 py-1">
-              Active Threads ({conversations.length})
+          {/* Conversations List */}
+          <div className="flex-1 overflow-y-auto space-y-1 pr-0.5">
+            <div className="text-xs font-medium text-ink-muted px-2 py-1 flex items-center justify-between">
+              <span>Threads</span>
+              <span className="font-mono tabular-nums">{conversations.length}</span>
             </div>
 
             {loadingConvs ? (
-              <div className="p-4 text-center text-xs text-gray-500 animate-pulse">
-                Loading history...
+              <div className="p-4 text-center text-xs text-ink-muted">
+                Loading threads
               </div>
             ) : conversations.length === 0 ? (
-              <div className="p-4 text-center text-xs text-gray-500">
-                No chat sessions created yet.
+              <div className="p-4 text-center text-xs text-ink-muted">
+                No threads yet
               </div>
             ) : (
               conversations.map((conv) => {
@@ -357,21 +365,25 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
                   <div
                     key={conv.id}
                     onClick={() => setActiveConvId(conv.id)}
-                    className={`group flex items-center justify-between p-2.5 rounded-xl text-xs cursor-pointer transition-all border ${
+                    className={`group h-9 flex items-center justify-between px-2.5 rounded-lg text-xs cursor-pointer transition-colors border ${
                       isActive
-                        ? "bg-purple-500/10 border-purple-500/30 text-purple-300 font-bold"
-                        : "border-transparent text-gray-400 hover:text-gray-200 hover:bg-white/5"
+                        ? "bg-raised border-hairline text-ink font-medium"
+                        : "border-transparent text-ink-secondary hover:text-ink hover:bg-raised/60"
                     }`}
                   >
-                    <div className="flex items-center gap-2 truncate">
-                      <MessageSquare size={13} className={isActive ? "text-purple-400" : "text-gray-500"} />
+                    <div className="flex items-center gap-2 truncate min-w-0">
+                      <MessageSquare
+                        className={`w-3.5 h-3.5 shrink-0 ${isActive ? "text-accent-ink" : "text-ink-muted"}`}
+                        strokeWidth={1.5}
+                      />
                       {isRenaming ? (
                         <input
                           type="text"
                           value={renameTitle}
                           onChange={(e) => setRenameTitle(e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
                           onKeyDown={(e) => e.key === "Enter" && handleRenameChat(conv.id)}
-                          className="bg-black/50 border border-white/20 rounded px-1.5 py-0.5 text-xs text-white focus:outline-none w-36"
+                          className="bg-canvas border border-hairline rounded px-1.5 py-0.5 text-xs text-ink focus:outline-none focus:border-accent w-32"
                           autoFocus
                         />
                       ) : (
@@ -381,20 +393,28 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                       {isRenaming ? (
                         <>
                           <button
-                            onClick={() => handleRenameChat(conv.id)}
-                            className="p-1 text-green-400 hover:bg-white/5 rounded"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRenameChat(conv.id);
+                            }}
+                            aria-label="Save rename"
+                            className="p-1 text-[var(--positive)] hover:bg-surface rounded"
                           >
-                            <Check size={11} />
+                            <Check className="w-3.5 h-3.5" strokeWidth={1.5} />
                           </button>
                           <button
-                            onClick={() => setRenamingId(null)}
-                            className="p-1 text-red-400 hover:bg-white/5 rounded"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRenamingId(null);
+                            }}
+                            aria-label="Cancel rename"
+                            className="p-1 text-[var(--danger)] hover:bg-surface rounded"
                           >
-                            <X size={11} />
+                            <X className="w-3.5 h-3.5" strokeWidth={1.5} />
                           </button>
                         </>
                       ) : (
@@ -405,17 +425,19 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
                               setRenamingId(conv.id);
                               setRenameTitle(conv.title);
                             }}
-                            className="p-1 text-gray-500 hover:text-white hover:bg-white/5 rounded"
+                            aria-label="Rename thread"
+                            className="p-1 text-ink-muted hover:text-ink hover:bg-surface rounded"
                             title="Rename"
                           >
-                            <Edit2 size={11} />
+                            <Edit2 className="w-3 h-3" strokeWidth={1.5} />
                           </button>
                           <button
                             onClick={(e) => handleDeleteChat(conv.id, e)}
-                            className="p-1 text-gray-500 hover:text-red-400 hover:bg-white/5 rounded"
-                            title="Purge"
+                            aria-label="Delete thread"
+                            className="p-1 text-ink-muted hover:text-[var(--danger)] hover:bg-surface rounded"
+                            title="Delete"
                           >
-                            <Trash2 size={11} />
+                            <Trash2 className="w-3 h-3" strokeWidth={1.5} />
                           </button>
                         </>
                       )}
@@ -426,231 +448,241 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
             )}
           </div>
         </div>
-      </div>
+      </aside>
 
-      {/* Main Chat Console Window */}
-      <div className="flex-1 flex flex-col justify-between min-w-0 z-10 bg-[#0B0F19] relative">
-        
-        {/* Top Header & Controls */}
-        <div className="p-4 border-b border-white/5 flex items-center justify-between bg-slate-900/60 backdrop-blur-md">
-          <div>
-            <h1 className="text-sm font-bold text-white flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-purple-400" />
-              {conversations.find((c) => c.id === activeConvId)?.title || "Iris Intelligence Terminal"}
+      {/* Main Chat Pane */}
+      <div className="flex-1 flex flex-col justify-between min-w-0 bg-canvas">
+        {/* Chat Subheader */}
+        <div className="h-14 px-4 sm:px-6 border-b border-hairline flex items-center justify-between bg-surface shrink-0 gap-3">
+          <div className="min-w-0">
+            <h1 className="text-sm font-medium text-ink truncate">
+              {activeThread?.title || "New research thread"}
             </h1>
-            <p className="text-[10px] text-gray-400 font-mono">
-              Provider: <span className="text-cyan-400 font-semibold">Gemini 2.0 Flash Grounded RAG</span>
+            <p className="text-xs text-ink-muted truncate">
+              Gemini 2.0 Flash · Grounded retrieval
             </p>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Mobile Threads Toggle */}
-            <button
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => setShowMobileThreads(true)}
-              className="md:hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold bg-[#1A1E2B] text-gray-300 border border-[#232838]"
+              className="md:hidden"
             >
-              <MessageSquare size={13} className="text-purple-400" />
+              <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.5} />
               <span>Threads</span>
-            </button>
+            </Button>
 
-            {/* AI Tools Suite Trigger Button */}
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => setToolsModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold bg-purple-500/10 text-purple-300 border border-purple-500/30 hover:bg-purple-500/20 transition-all shadow-sm"
             >
-              <Sparkles size={13} className="text-purple-400" /> <span className="hidden sm:inline">AI Tools Suite</span><span className="sm:hidden">Tools</span>
-            </button>
+              <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Analysis tools</span>
+              <span className="sm:hidden">Tools</span>
+            </Button>
 
-            {/* Document scope selector */}
+            {/* Document Scope Selector */}
             <div className="relative">
               <button
                 onClick={() => setShowDocSelector(!showDocSelector)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-semibold border transition-all ${
+                className={`h-8 flex items-center gap-1.5 px-3 rounded-lg text-xs font-medium border transition-colors ${
                   selectedDocIds.length > 0
-                    ? "bg-cyan-500/10 border-cyan-500/40 text-cyan-300"
-                    : "bg-white/5 border-white/10 text-gray-300 hover:bg-white/10"
+                    ? "bg-accent-soft border-accent/30 text-accent-ink"
+                    : "bg-raised border-hairline text-ink-secondary hover:text-ink"
                 }`}
               >
-                <BookOpen size={12} />
-                <span>
-                  {selectedDocIds.length === 0 
-                    ? "All Knowledge Sources" 
-                    : `${selectedDocIds.length} Cited Sources`}
+                <BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <span className="tabular-nums">
+                  {selectedDocIds.length === 0
+                    ? "All sources"
+                    : `${selectedDocIds.length} selected`}
                 </span>
               </button>
 
               {showDocSelector && (
-                <div className="absolute right-0 mt-2 w-72 bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-2xl z-30 font-mono">
-                  <h3 className="text-xs font-bold text-white mb-2 uppercase tracking-wide">
-                    Restrict Knowledge Scope
+                <div className="absolute right-0 mt-2 w-72 bg-surface border border-hairline rounded-xl p-4 shadow-[var(--shadow-popover)] z-30 space-y-3">
+                  <h3 className="text-xs font-medium text-ink">
+                    Filter knowledge sources
                   </h3>
-                  <div className="max-h-48 overflow-y-auto space-y-2 mb-3">
+                  <div className="max-h-48 overflow-y-auto space-y-1">
                     {documents.length === 0 ? (
-                      <p className="text-[10px] text-gray-500">No ready documents in library index.</p>
+                      <p className="text-xs text-ink-muted">No ready documents in library</p>
                     ) : (
                       documents.map((doc) => (
-                        <label 
-                          key={doc.id} 
-                          className="flex items-center gap-2 px-2 py-1.5 hover:bg-white/5 rounded-lg cursor-pointer text-xs"
+                        <label
+                          key={doc.id}
+                          className="flex items-center gap-2.5 px-2 py-1.5 hover:bg-raised rounded-lg cursor-pointer text-xs"
                         >
                           <input
                             type="checkbox"
                             checked={selectedDocIds.includes(doc.id)}
                             onChange={() => handleToggleDocSelect(doc.id)}
-                            className="rounded border-white/10 bg-black/40 text-cyan-400 focus:ring-0"
+                            className="rounded border-hairline bg-canvas text-accent focus:ring-accent"
                           />
-                          <span className="truncate text-gray-300" title={doc.display_name}>
+                          <span className="truncate text-ink" title={doc.display_name}>
                             {doc.display_name}
                           </span>
                         </label>
                       ))
                     )}
                   </div>
-                  <button
+                  <Button
+                    size="sm"
+                    className="w-full"
                     onClick={() => setShowDocSelector(false)}
-                    className="w-full bg-purple-600 text-white py-1.5 rounded-xl text-[10px] font-bold hover:bg-purple-500 transition-all"
                   >
-                    Confirm Scope Filter
-                  </button>
+                    Apply scope
+                  </Button>
                 </div>
               )}
             </div>
           </div>
         </div>
 
-        {/* Message Log viewport */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        {/* Message Feed */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
           {activeConvId === null ? (
-            <div className="h-full flex flex-col items-center justify-center text-center text-gray-500 font-mono">
-              <MessageSquare size={36} className="text-purple-500 mb-3 animate-pulse" />
-              <p className="text-sm font-semibold text-gray-300">Initialize Chat Connection</p>
-              <p className="text-xs max-w-xs mt-1 leading-relaxed">
-                Select a thread on the left pane or click "+ New Chat Session" to begin.
-              </p>
-            </div>
-          ) : messages.length === 0 && !loading ? (
-            <div className="h-full flex flex-col items-center justify-center text-center text-gray-500 max-w-md mx-auto font-mono space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-purple-500/10 text-purple-400 border border-purple-500/20 flex items-center justify-center">
-                <Sparkles size={24} />
+            <div className="h-full flex flex-col items-center justify-center text-center max-w-sm mx-auto space-y-3">
+              <div className="w-10 h-10 rounded-xl bg-surface border border-hairline text-ink-muted flex items-center justify-center">
+                <MessageSquare className="w-5 h-5" strokeWidth={1.5} />
               </div>
               <div className="space-y-1">
-                <p className="text-sm font-semibold text-gray-200">Iris Grounded Intelligence Terminal</p>
-                <p className="text-xs text-gray-400 leading-relaxed">
-                  Ask questions, request executive summaries, flashcard study decks, or tool extractions.
+                <p className="text-sm font-medium text-ink">Select or start a thread</p>
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  Choose a thread from the left panel or start typing below to create a new session
+                </p>
+              </div>
+            </div>
+          ) : messages.length === 0 && !loading ? (
+            <div className="h-full flex flex-col items-center justify-center text-center max-w-lg mx-auto space-y-6">
+              <div className="space-y-1.5">
+                <h2 className="text-lg font-medium text-ink">Ask your document library</h2>
+                <p className="text-sm text-ink-secondary">
+                  Questions retrieve matching excerpts with page numbers and confidence scores
                 </p>
               </div>
 
-              {/* Suggested Prompt Pills */}
-              <div className="grid grid-cols-2 gap-2 text-left w-full pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left w-full">
                 {[
                   "Provide a comprehensive executive summary",
                   "Extract action items and task owners",
                   "Generate a 3-card study flashcard deck",
-                  "Simplify technical jargon & acronyms"
+                  "Simplify technical jargon and acronyms"
                 ].map((promptText) => (
                   <button
                     key={promptText}
                     onClick={() => executePromptQuery(promptText)}
-                    className="p-3 rounded-xl bg-slate-900 border border-slate-800 hover:border-purple-500/40 text-xs text-gray-300 hover:text-white transition-all text-left"
+                    className="p-3.5 rounded-xl bg-surface border border-hairline hover:border-[var(--border-strong)] hover:bg-raised/40 text-xs font-medium text-ink transition-colors text-left"
                   >
-                    💡 {promptText}
+                    {promptText}
                   </button>
                 ))}
               </div>
             </div>
           ) : (
-            <div className="space-y-6 font-mono">
+            <div className="max-w-4xl mx-auto space-y-6">
               {messages.map((msg) => {
                 const isUser = msg.role === "user";
                 return (
-                  <motion.div 
-                    key={msg.id} 
-                    initial={{ opacity: 0, x: isUser ? 20 : -20, scale: 0.97 }}
-                    animate={{ opacity: 1, x: 0, scale: 1 }}
-                    transition={{ duration: 0.25, ease: "easeOut" }}
-                    className={`flex items-start gap-4 ${isUser ? "justify-end" : "justify-start"}`}
+                  <motion.div
+                    key={msg.id}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className={`flex items-start gap-3 ${isUser ? "justify-end" : "justify-start"}`}
                   >
                     {!isUser && (
-                      <div className="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-xs text-purple-300 font-bold shrink-0 shadow-sm">
+                      <div className="w-7 h-7 rounded-lg bg-raised border border-hairline flex items-center justify-center text-[11px] font-mono font-medium text-ink-secondary shrink-0 mt-0.5">
                         AI
                       </div>
                     )}
-                    <div className="max-w-[92%] sm:max-w-[85%] space-y-2 min-w-0">
-                      <div 
-                        className={`rounded-2xl p-3.5 sm:p-4 text-xs sm:text-sm leading-relaxed border break-words overflow-hidden ${
-                          isUser 
-                            ? "bg-[#6E6BFF] border-transparent text-white shadow-lg font-medium" 
-                            : "bg-[#12151F] border-[#232838] text-[#EDEFF7] shadow-lg"
+
+                    <div className="max-w-[92%] sm:max-w-[85%] space-y-3 min-w-0">
+                      <div
+                        className={`rounded-xl p-4 text-sm leading-relaxed border break-words overflow-hidden ${
+                          isUser
+                            ? "bg-accent border-transparent text-accent-fg font-medium"
+                            : "bg-surface border-hairline text-ink"
                         }`}
                       >
                         {isUser ? (
                           <div className="break-words">{msg.content}</div>
-                        ) : msg.content.includes("###") || msg.content.includes("Summary") || msg.content.includes("Key Finding") || msg.content.includes("Matrix") ? (
+                        ) : msg.content.includes("###") ||
+                          msg.content.includes("Summary") ||
+                          msg.content.includes("Key Finding") ||
+                          msg.content.includes("Matrix") ? (
                           <RAGSummaryReport
                             summaryData={{
                               summary: msg.content,
                               key_takeaways: [
-                                "Synthesis extracted directly from target document context.",
-                                "Answers backed by high-confidence vector page matching."
+                                "Extracted directly from indexed workspace passages",
+                                "Supported by page-level citation matching"
                               ],
                               summary_type: "Executive"
                             }}
-                            docTitle={documents.find((d) => msg.sources?.[0]?.document_id === d.id)?.display_name || "Grounded Document Analysis"}
+                            docTitle={
+                              documents.find((d) => msg.sources?.[0]?.document_id === d.id)
+                                ?.display_name || "Document Analysis"
+                            }
                           />
                         ) : (
-                          <div className="whitespace-pre-wrap break-words overflow-hidden">
+                          <div className="whitespace-pre-wrap break-words">
                             {renderMessageContent(msg.content, msg.sources)}
                           </div>
                         )}
 
-                        {/* Assistant Message Actions (Copy & Regenerate) */}
                         {!isUser && (
-                          <div className="mt-3 pt-2 border-t border-[#232838] flex items-center justify-end gap-2 text-[10px] text-[#8A90A6]">
+                          <div className="mt-3 pt-2.5 border-t border-hairline flex items-center justify-end gap-2 text-xs text-ink-muted">
                             <button
                               onClick={() => handleCopyMessage(msg.id, msg.content)}
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#1A1E2B] border border-[#232838] hover:text-white transition-colors"
+                              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-raised border border-hairline hover:text-ink transition-colors"
                             >
-                              {copiedId === msg.id ? <Check size={11} className="text-[#3ECF8E]" /> : <Copy size={11} />}
-                              {copiedId === msg.id ? "Copied!" : "Copy"}
+                              {copiedId === msg.id ? (
+                                <Check className="w-3.5 h-3.5 text-[var(--positive)]" strokeWidth={1.5} />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
+                              )}
+                              <span>{copiedId === msg.id ? "Copied" : "Copy"}</span>
                             </button>
                             <button
                               onClick={handleRegenerate}
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#1A1E2B] border border-[#232838] hover:text-white transition-colors"
+                              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-raised border border-hairline hover:text-ink transition-colors"
                             >
-                              <RotateCcw size={11} /> Regenerate
+                              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                              <span>Regenerate</span>
                             </button>
                           </div>
                         )}
                       </div>
 
-                      {/* Display source card citations below Assistant responses */}
+                      {/* Signature Citation Cards */}
                       {!isUser && msg.sources && msg.sources.length > 0 && (
-                        <div className="flex flex-col gap-2 mt-3 font-mono">
-                          <div className="text-[10px] font-bold text-purple-400 uppercase tracking-wider flex items-center gap-1.5">
-                            <BookOpen className="w-3 h-3" /> Grounded Source Citations ({msg.sources.length})
+                        <div className="space-y-2">
+                          <div className="text-xs font-medium text-ink-secondary flex items-center gap-1.5">
+                            <BookOpen className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.5} />
+                            <span className="tabular-nums">Sources ({msg.sources.length})</span>
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             {msg.sources.map((src, idx) => {
                               const isHovered = hoveredSource?.id === src.id;
                               const docObj = documents.find((d) => d.id === src.document_id);
-                              
+
                               const relScore = src.relevance_score !== null ? src.relevance_score : 0.88;
                               const confidencePercent = Math.round(relScore * 100);
-                              
-                              let confidenceBadge = {
-                                label: `High Grounding (${confidencePercent}%)`,
-                                styles: "bg-emerald-950/40 text-emerald-300 border-emerald-500/20"
-                              };
+
+                              let badgeStyle =
+                                "bg-[var(--positive-soft)] text-[var(--positive)] border-[var(--positive)]/20";
+                              let badgeLabel = `High · ${confidencePercent}%`;
                               if (confidencePercent < 70) {
-                                confidenceBadge = {
-                                  label: `Partial Grounding (${confidencePercent}%)`,
-                                  styles: "bg-amber-950/40 text-amber-300 border-amber-500/20"
-                                };
+                                badgeStyle =
+                                  "bg-[var(--warning-soft)] text-[var(--warning)] border-[var(--warning)]/20";
+                                badgeLabel = `Partial · ${confidencePercent}%`;
                               } else if (confidencePercent < 85) {
-                                confidenceBadge = {
-                                  label: `Medium Grounding (${confidencePercent}%)`,
-                                  styles: "bg-cyan-950/40 text-cyan-300 border-cyan-500/20"
-                                };
+                                badgeStyle = "bg-accent-soft text-accent-ink border-accent/20";
+                                badgeLabel = `Medium · ${confidencePercent}%`;
                               }
 
                               return (
@@ -658,35 +690,40 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
                                   key={src.id}
                                   onMouseEnter={() => setHoveredSource(src)}
                                   onMouseLeave={() => setHoveredSource(null)}
-                                  className={`text-xs p-3 rounded-2xl border transition-all ${
+                                  className={`p-3 rounded-xl border transition-colors duration-150 ${
                                     isHovered
-                                      ? "bg-purple-500/10 border-purple-500 text-white shadow-md"
-                                      : "bg-slate-900 border-slate-800 text-slate-200"
+                                      ? "bg-raised border-accent/50"
+                                      : "bg-surface border-hairline"
                                   }`}
                                 >
                                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                                    <div className="flex items-center gap-1.5 font-bold truncate">
-                                      <FileText size={13} className="text-purple-400 shrink-0" />
-                                      <span className="truncate max-w-[130px]" title={docObj?.display_name || `Doc #${src.document_id}`}>
+                                    <div className="flex items-center gap-1.5 font-medium text-xs text-ink truncate">
+                                      <FileText className="w-3.5 h-3.5 text-ink-muted shrink-0" strokeWidth={1.5} />
+                                      <span
+                                        className="truncate max-w-[140px]"
+                                        title={docObj?.display_name || `Doc #${src.document_id}`}
+                                      >
                                         {docObj?.display_name || `Doc #${src.document_id}`}
                                       </span>
-                                      <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-purple-500/10 text-purple-300 border border-purple-500/20 shrink-0">
+                                      <span className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-accent-soft text-accent-ink border border-accent/20 shrink-0">
                                         [Doc-{idx}]
                                       </span>
                                     </div>
 
-                                    <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-slate-950 border border-slate-800 text-gray-400 shrink-0">
-                                      Page {src.page_number !== null ? src.page_number : "N/A"}
+                                    <span className="text-[11px] font-mono text-ink-muted shrink-0 tabular-nums">
+                                      p. {src.page_number !== null ? src.page_number : "—"}
                                     </span>
                                   </div>
 
-                                  <div className="flex items-center justify-between gap-2 mb-2">
-                                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${confidenceBadge.styles}`}>
-                                      {confidenceBadge.label}
+                                  <div className="mb-2">
+                                    <span
+                                      className={`inline-block px-2 py-0.5 rounded text-[11px] font-mono border tabular-nums ${badgeStyle}`}
+                                    >
+                                      {badgeLabel}
                                     </span>
                                   </div>
 
-                                  <p className="line-clamp-2 text-[11px] text-gray-400 italic leading-relaxed border-l-2 border-purple-500/40 pl-2">
+                                  <p className="line-clamp-2 text-xs text-ink-secondary leading-relaxed border-l-2 border-accent/40 pl-2.5">
                                     "{src.supporting_excerpt}"
                                   </p>
                                 </div>
@@ -700,50 +737,46 @@ export const ChatPage: React.FC<ChatPageProps> = ({ initialPrompt }) => {
                 );
               })}
 
-              {/* 5-Step AI Reasoning Pipeline */}
               {loading && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  className="flex items-start gap-4"
-                >
-                  <div className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-xs text-indigo-300 font-bold shrink-0">
+                <div className="flex items-start gap-3">
+                  <div className="w-7 h-7 rounded-lg bg-raised border border-hairline flex items-center justify-center text-[11px] font-mono font-medium text-ink-secondary shrink-0 mt-0.5">
                     AI
                   </div>
-                  <AIProcessingIndicator label="Iris AI Engine Active" />
-                </motion.div>
+                  <AIProcessingIndicator label="Searching documents" />
+                </div>
               )}
             </div>
           )}
           <div ref={chatEndRef} />
         </div>
 
-        {/* Input box form */}
-        <div className="p-4 border-t border-slate-800 bg-slate-900/40 font-mono">
-          <form onSubmit={handleSend} className="flex gap-3">
+        {/* Input Composer */}
+        <div className="p-4 border-t border-hairline bg-surface shrink-0">
+          <form onSubmit={handleSend} className="max-w-4xl mx-auto flex gap-2.5">
             <input
               type="text"
               disabled={loading}
               value={inputMsg}
               onChange={(e) => setInputMsg(e.target.value)}
               placeholder={
-                activeConvId === null 
-                  ? "Type your question (a thread will be created automatically)..." 
-                  : "Ask Iris AI (e.g. 'Summarize section 3' or 'Extract action items')..."
+                activeConvId === null
+                  ? "Ask a question to start a thread"
+                  : "Ask a question about your documents"
               }
-              className="flex-1 bg-slate-950 border border-slate-800 focus:border-purple-500/50 rounded-xl py-3 px-4 text-xs sm:text-sm text-white placeholder-gray-500 outline-none transition-all disabled:opacity-50"
+              className="flex-1 h-10 bg-canvas border border-hairline focus:border-accent rounded-lg px-3.5 text-sm text-ink placeholder-ink-muted outline-none transition-colors disabled:opacity-50"
             />
-            <button
+            <Button
               type="submit"
               disabled={loading || !inputMsg.trim()}
-              className="bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-bold rounded-xl px-5 flex items-center justify-center transition-all shadow-md"
+              size="md"
+              className="h-10 px-4"
+              aria-label="Send question"
             >
-              <Send size={16} />
-            </button>
+              <Send className="w-4 h-4" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Send</span>
+            </Button>
           </form>
         </div>
-
       </div>
 
       <AIToolsHubModal

@@ -1,29 +1,23 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { 
-  Sparkles, 
-  Eye, 
-  EyeOff, 
-  ArrowRight, 
-  FileText, 
-  Search, 
-  Check, 
-  Lock, 
-  Mail, 
-  User as UserIcon,
-  FileType,
-  Cpu,
-  Zap
+import {
+  Eye,
+  EyeOff,
+  ArrowRight,
+  FileText,
+  Check,
+  BookOpen
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { IrisMark } from "../components/ui/DesignSystem";
 
 interface LoginPageProps {
   onSwitchToRegister?: () => void;
   initialMode?: "login" | "register";
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ 
-  initialMode = "login" 
+export const LoginPage: React.FC<LoginPageProps> = ({
+  initialMode = "login"
 }) => {
   const { login, register } = useAuth();
 
@@ -38,18 +32,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Mouse cursor tracking glow coordinates
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      setMousePos({ x: e.clientX, y: e.clientY });
-    };
-    window.addEventListener("mousemove", handleMouseMove);
-    return () => window.removeEventListener("mousemove", handleMouseMove);
-  }, []);
-
-  // Calculate password strength score (0-4)
   const calculatePasswordStrength = (pass: string) => {
     let score = 0;
     if (!pass) return 0;
@@ -61,8 +43,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   const strengthScore = calculatePasswordStrength(password);
-  const strengthLabels = ["Weak", "Fair", "Strong", "Ultra Secure"];
-  const strengthColors = ["bg-red-500", "bg-amber-500", "bg-blue-500", "bg-[#22C55E]"];
+  const strengthLabels = ["Weak", "Fair", "Good", "Strong"];
+  const strengthColors = [
+    "bg-[var(--danger)]",
+    "bg-[var(--warning)]",
+    "bg-accent",
+    "bg-[var(--positive)]"
+  ];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,13 +61,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       if (mode === "login") {
         await login(email || "admin@iris.ai", password || "password123");
       } else {
-        await register(name || "Architect User", email || "newuser@iris.ai", password || "password123");
+        await register(name || "Workspace User", email || "newuser@iris.ai", password || "password123");
       }
       setLoading(false);
       setSuccess(true);
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 400));
     } catch (err: any) {
-      setError(err.message || "Authentication failed. Please check your details and try again.");
+      setError(err.message || "Authentication failed. Check your credentials and try again.");
       setLoading(false);
       setSuccess(false);
     }
@@ -95,7 +82,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       await login("google.dev@iris.ai", "password123");
       setLoading(false);
       setSuccess(true);
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 400));
     } catch (err: any) {
       setError(err.message || "Google authentication failed. Please try again.");
       setLoading(false);
@@ -104,248 +91,157 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#0A0A0A] text-[#EDEFF7] font-sans overflow-y-auto lg:overflow-hidden select-none relative">
-      
-      {/* Dynamic Cursor Parallax Glow Follower */}
-      <div 
-        className="pointer-events-none fixed w-[600px] h-[600px] rounded-full opacity-25 blur-[130px] transition-transform duration-300 ease-out z-0"
-        style={{
-          background: "radial-gradient(circle, #3B82F6 0%, #8B5CF6 50%, transparent 80%)",
-          left: `${mousePos.x - 300}px`,
-          top: `${mousePos.y - 300}px`
-        }}
-      />
-
-      {/* Static Background Ambient Glow Orbs */}
-      <div className="absolute top-[-10%] left-[-10%] w-[550px] h-[550px] rounded-full bg-[#3B82F6]/15 blur-[140px] pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] rounded-full bg-[#8B5CF6]/15 blur-[160px] pointer-events-none" />
-
-      {/* LEFT 55% PANEL: Branding, Neural Lines, Floating Cards & AI Illustration */}
-      <div className="hidden lg:flex lg:w-[55%] flex-col justify-between p-12 bg-[#0A0A0A]/80 border-r border-white/[0.08] relative z-10 overflow-hidden">
-        
-        {/* Top-Left Prominent Iris View Logo */}
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#3B82F6] via-[#06B6D4] to-[#8B5CF6] text-white p-0.5 shadow-lg shadow-blue-500/25 flex items-center justify-center">
-            <div className="w-full h-full bg-[#0A0A0A] rounded-[14px] flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-[#3B82F6] fill-[#3B82F6]" />
-            </div>
+    <div className="min-h-screen w-full flex flex-col lg:flex-row bg-canvas text-ink font-sans overflow-y-auto lg:overflow-hidden">
+      {/* Left Panel: Editorial Product Preview */}
+      <div className="hidden lg:flex lg:w-[54%] flex-col justify-between p-12 bg-deepest border-r border-hairline">
+        {/* Brand Wordmark */}
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-surface border border-hairline text-accent flex items-center justify-center shrink-0">
+            <IrisMark className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-extrabold tracking-tight text-white font-sans">
-                Iris View
-              </h1>
-              <span className="px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-[#3B82F6]/10 text-[#3B82F6] border border-[#3B82F6]/30">
-                AI PLATFORM
-              </span>
-            </div>
-            <p className="text-[11px] font-mono text-[#8A90A6]">Document Intelligence Platform</p>
+            <span className="text-base font-semibold tracking-tight text-ink block leading-tight">
+              Iris AI
+            </span>
+            <span className="text-xs text-ink-muted block leading-tight">
+              Document intelligence
+            </span>
           </div>
         </div>
 
-        {/* Hero Branding Content & Neural Document Artwork */}
-        <div className="my-auto max-w-xl space-y-8 relative">
-          
-          <div className="space-y-4">
-            <motion.div 
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3 }}
-              className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-mono font-semibold bg-[#3B82F6]/10 text-[#3B82F6] border border-[#3B82F6]/20 shadow-sm"
-            >
-              <Cpu className="w-3.5 h-3.5 text-[#06B6D4]" /> Next-Gen Neural Document Engine
-            </motion.div>
-
-            <motion.h2 
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: 0.05 }}
-              className="text-4xl font-extrabold text-white tracking-tight leading-tight"
-            >
-              Understand Documents <br />
-              <span className="bg-gradient-to-r from-[#3B82F6] via-[#06B6D4] to-[#8B5CF6] bg-clip-text text-transparent">
-                with Artificial Intelligence
-              </span>
-            </motion.h2>
-
-            <motion.p 
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.1 }}
-              className="text-sm text-[#8A90A6] leading-relaxed max-w-lg font-sans"
-            >
-              Upload PDFs, DOCX, PPT, or TXT files and instantly chat, summarize, search, and extract key business insights using AI.
-            </motion.p>
+        {/* Core Value & Real Product Citation Preview */}
+        <div className="my-auto max-w-xl space-y-8">
+          <div className="space-y-3">
+            <h1 className="text-4xl font-medium text-ink tracking-[-0.02em] leading-[1.12]">
+              Read dense documents with verified page citations
+            </h1>
+            <p className="text-base text-ink-secondary leading-relaxed max-w-lg">
+              Upload PDFs, Word documents, text files, or scanned pages. Ask focused questions and trace every answer back to its exact source passage.
+            </p>
           </div>
 
-          {/* Animated Glassmorphism Illustration with Floating Document Cards & Neural Nodes */}
-          <div className="p-6 rounded-3xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] relative overflow-hidden shadow-2xl space-y-4">
-            
-            {/* SVG Neural Network Lines Connecting Glowing Nodes */}
-            <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-40" xmlns="http://www.w3.org/2000/svg">
-              <line x1="80" y1="40" x2="220" y2="90" stroke="#3B82F6" strokeWidth="1.5" strokeDasharray="4 4" />
-              <line x1="220" y1="90" x2="360" y2="40" stroke="#8B5CF6" strokeWidth="1.5" strokeDasharray="4 4" />
-              <line x1="120" y1="130" x2="220" y2="90" stroke="#06B6D4" strokeWidth="1.5" strokeDasharray="4 4" />
-              
-              <circle cx="80" cy="40" r="4" fill="#3B82F6" className="animate-ping" />
-              <circle cx="220" cy="90" r="6" fill="#06B6D4" />
-              <circle cx="360" cy="40" r="4" fill="#8B5CF6" className="animate-ping" />
-              <circle cx="120" cy="130" r="5" fill="#3B82F6" />
-            </svg>
-
-            {/* 4 Floating Document Badge Cards */}
-            <div className="grid grid-cols-2 gap-3 relative z-10">
-              <motion.div 
-                animate={{ y: [0, -4, 0] }} 
-                transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-                className="p-3.5 rounded-2xl bg-[#121216]/90 border border-white/[0.1] backdrop-blur-lg space-y-1.5 shadow-lg"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="p-1.5 rounded-xl bg-blue-500/10 text-[#3B82F6]">
-                    <FileType size={16} />
-                  </span>
-                  <span className="px-2 py-0.5 text-[9px] font-mono font-bold rounded-md bg-blue-500/10 text-[#3B82F6]">PDF Document</span>
-                </div>
-                <p className="text-xs font-bold text-white truncate">Financial_Q3_Report.pdf</p>
-                <p className="text-[10px] text-[#8A90A6]">42 Pages • Grounded Vector Index</p>
-              </motion.div>
-
-              <motion.div 
-                animate={{ y: [0, 4, 0] }} 
-                transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}
-                className="p-3.5 rounded-2xl bg-[#121216]/90 border border-white/[0.1] backdrop-blur-lg space-y-1.5 shadow-lg"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="p-1.5 rounded-xl bg-violet-500/10 text-[#8B5CF6]">
-                    <FileText size={16} />
-                  </span>
-                  <span className="px-2 py-0.5 text-[9px] font-mono font-bold rounded-md bg-violet-500/10 text-[#8B5CF6]">DOCX Brief</span>
-                </div>
-                <p className="text-xs font-bold text-white truncate">System_Architecture.docx</p>
-                <p className="text-[10px] text-[#8A90A6]">18 Pages • Auto Summarized</p>
-              </motion.div>
-
-              <motion.div 
-                animate={{ y: [0, -5, 0] }} 
-                transition={{ duration: 5, repeat: Infinity, ease: "easeInOut", delay: 1 }}
-                className="p-3.5 rounded-2xl bg-[#121216]/90 border border-white/[0.1] backdrop-blur-lg space-y-1.5 shadow-lg"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="p-1.5 rounded-xl bg-cyan-500/10 text-[#06B6D4]">
-                    <Search size={16} />
-                  </span>
-                  <span className="px-2 py-0.5 text-[9px] font-mono font-bold rounded-md bg-cyan-500/10 text-[#06B6D4]">Smart Search</span>
-                </div>
-                <p className="text-xs font-bold text-white truncate">Cross-Document Queries</p>
-                <p className="text-[10px] text-[#8A90A6]">Instant passage matches</p>
-              </motion.div>
-
-              <motion.div 
-                animate={{ y: [0, 5, 0] }} 
-                transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut", delay: 1.5 }}
-                className="p-3.5 rounded-2xl bg-[#121216]/90 border border-white/[0.1] backdrop-blur-lg space-y-1.5 shadow-lg"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="p-1.5 rounded-xl bg-emerald-500/10 text-[#22C55E]">
-                    <Zap size={16} />
-                  </span>
-                  <span className="px-2 py-0.5 text-[9px] font-mono font-bold rounded-md bg-emerald-500/10 text-[#22C55E]">AI Synthesis</span>
-                </div>
-                <p className="text-xs font-bold text-white truncate">Structured Executive FAQ</p>
-                <p className="text-[10px] text-[#8A90A6]">100% Citation Backed</p>
-              </motion.div>
+          {/* Grounded Citation Preview Card */}
+          <div className="bg-surface border border-hairline rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-hairline pb-3">
+              <div className="flex items-center gap-2 text-xs text-ink-secondary">
+                <BookOpen className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+                <span className="font-medium text-ink">Q3 Compliance Review</span>
+              </div>
+              <span className="text-xs font-mono text-ink-muted">3 indexed sources</span>
             </div>
 
-          </div>
+            <div className="space-y-3 text-sm">
+              <div className="bg-raised/70 border border-hairline rounded-lg px-3.5 py-2.5 text-ink">
+                What recovery window is required for tier-one ingestion pipelines?
+              </div>
 
+              <div className="space-y-2.5 text-ink-secondary leading-relaxed">
+                <p>
+                  Tier-one ingestion workers must recover within 15 minutes of a node failure and verify checksum integrity before resuming queue reads{" "}
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-accent-soft text-accent-ink border border-accent/20 font-mono text-[11px] font-medium align-middle">
+                    [Doc-0]
+                  </span>
+                  .
+                </p>
+
+                <div className="bg-canvas border border-hairline rounded-lg p-3 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5 font-medium text-ink">
+                      <FileText className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.5} />
+                      Operational_SLA_2026.pdf
+                    </span>
+                    <span className="font-mono text-ink-muted tabular-nums">p. 14 · 94% match</span>
+                  </div>
+                  <p className="text-xs text-ink-muted border-l-2 border-accent/40 pl-2.5">
+                    "Section 4.2: Automated failover for primary document workers shall complete within 900 seconds with full SHA-256 verification."
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* Footer info */}
-        <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between text-xs text-[#8A90A6] font-mono">
-          <span>© 2026 Iris View AI Platform</span>
-          <span className="flex items-center gap-2 text-[#22C55E] font-semibold">
-            <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" /> Neural Engine Online
-          </span>
+        {/* Footer */}
+        <div className="pt-4 border-t border-hairline flex items-center justify-between text-xs text-ink-muted">
+          <span>Iris AI Document Workspace</span>
+          <span className="font-mono">PDF · DOCX · TXT · OCR</span>
         </div>
       </div>
 
-      {/* RIGHT 45% PANEL: Rounded Glassmorphism Authentication Card */}
-      <div className="w-full lg:w-[45%] flex flex-col justify-center items-center p-6 sm:p-12 relative z-10">
-        
+      {/* Right Panel: Authentication Form */}
+      <div className="w-full lg:w-[46%] flex flex-col justify-center items-center p-6 sm:p-12">
         <div className="w-full max-w-md space-y-6">
-          
           {/* Mobile Brand Header */}
-          <div className="lg:hidden flex items-center gap-3 mb-4">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#3B82F6] to-[#8B5CF6] text-white p-2 flex items-center justify-center shadow-lg">
-              <Sparkles className="w-5 h-5 fill-current text-white" />
+          <div className="lg:hidden flex items-center gap-2.5 mb-2">
+            <div className="w-8 h-8 rounded-lg bg-surface border border-hairline text-accent flex items-center justify-center">
+              <IrisMark className="w-4 h-4" />
             </div>
-            <span className="text-xl font-bold text-white font-sans">Iris View AI</span>
+            <span className="text-lg font-semibold text-ink tracking-tight">Iris AI</span>
           </div>
 
-          {/* Mode Switcher Tabs (Sign In vs Create Account) */}
-          <div className="p-1 rounded-2xl bg-white/[0.04] border border-white/[0.08] grid grid-cols-2 gap-1 font-mono text-xs shadow-inner">
+          {/* Mode Switcher */}
+          <div className="p-1 rounded-xl bg-deepest border border-hairline grid grid-cols-2 gap-1 text-xs">
             <button
               type="button"
-              onClick={() => { setMode("login"); setError(null); }}
-              className={`py-2.5 rounded-xl font-bold transition-all relative ${
+              onClick={() => {
+                setMode("login");
+                setError(null);
+              }}
+              className={`h-9 rounded-lg font-medium transition-colors duration-150 ease-editorial ${
                 mode === "login"
-                  ? "bg-[#3B82F6] text-white shadow-lg shadow-blue-500/25"
-                  : "text-[#8A90A6] hover:text-white"
+                  ? "bg-surface text-ink border border-hairline shadow-sm"
+                  : "text-ink-secondary hover:text-ink"
               }`}
             >
-              Sign In
+              Sign in
             </button>
             <button
               type="button"
-              onClick={() => { setMode("register"); setError(null); }}
-              className={`py-2.5 rounded-xl font-bold transition-all relative ${
+              onClick={() => {
+                setMode("register");
+                setError(null);
+              }}
+              className={`h-9 rounded-lg font-medium transition-colors duration-150 ease-editorial ${
                 mode === "register"
-                  ? "bg-[#3B82F6] text-white shadow-lg shadow-blue-500/25"
-                  : "text-[#8A90A6] hover:text-white"
+                  ? "bg-surface text-ink border border-hairline shadow-sm"
+                  : "text-ink-secondary hover:text-ink"
               }`}
             >
-              Create Account
+              Create account
             </button>
           </div>
 
-          {/* Glassmorphism Auth Card */}
-          <motion.div 
+          {/* Auth Card */}
+          <motion.div
             key={mode}
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25 }}
-            className="p-6 sm:p-8 rounded-3xl bg-[#121216]/80 backdrop-blur-2xl border border-white/[0.1] shadow-2xl space-y-5 relative overflow-hidden"
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="p-6 sm:p-8 rounded-2xl bg-surface border border-hairline shadow-[var(--shadow-card)] space-y-5"
           >
-            
-            {/* Ambient Inner Border Glow */}
-            <div className="absolute inset-0 border border-gradient-to-r from-blue-500/20 via-transparent to-violet-500/20 pointer-events-none rounded-3xl" />
-
             <div className="space-y-1">
-              <h3 className="text-xl font-extrabold text-white tracking-tight">
-                {mode === "login" ? "Welcome Back" : "Start Document Analysis"}
-              </h3>
-              <p className="text-xs text-[#8A90A6]">
-                {mode === "login" 
-                  ? "Enter your account credentials to access your document workspace." 
-                  : "Register your corporate email to unlock AI document synthesis."}
+              <h2 className="text-xl font-medium text-ink tracking-tight">
+                {mode === "login" ? "Sign in to your workspace" : "Create your workspace account"}
+              </h2>
+              <p className="text-sm text-ink-secondary">
+                {mode === "login"
+                  ? "Access your uploaded documents and citation threads"
+                  : "Set up an account to index and query your documents"}
               </p>
             </div>
 
-            {/* Error Banner */}
             {error && (
-              <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-mono flex items-center gap-2 animate-shake">
-                <span className="w-2 h-2 rounded-full bg-red-400 shrink-0" />
+              <div className="p-3 rounded-lg bg-[var(--danger-soft)] border border-[var(--danger)]/25 text-[var(--danger)] text-xs flex items-center gap-2 animate-shake">
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--danger)] shrink-0" />
                 <span>{error}</span>
               </div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              
-              {/* Name Field (Register mode only) */}
               {mode === "register" && (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-white flex items-center gap-1.5">
-                    <UserIcon size={13} className="text-[#3B82F6]" /> Full Name
+                  <label className="text-xs font-medium text-ink block">
+                    Full name
                   </label>
                   <input
                     type="text"
@@ -353,39 +249,37 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Jane Doe"
-                    className="w-full bg-[#0A0A0A]/90 border border-white/[0.1] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6]/50 rounded-2xl px-4 py-3 text-xs text-white outline-none transition-all placeholder-[#5A6078]"
+                    className="w-full h-10 bg-canvas border border-hairline focus:border-accent rounded-lg px-3.5 text-sm text-ink outline-none transition-colors placeholder-ink-muted"
                   />
                 </div>
               )}
 
-              {/* Email Field */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-white flex items-center gap-1.5">
-                  <Mail size={13} className="text-[#3B82F6]" /> Corporate Email
+                <label className="text-xs font-medium text-ink block">
+                  Email address
                 </label>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@company.com"
-                  className="w-full bg-[#0A0A0A]/90 border border-white/[0.1] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6]/50 rounded-2xl px-4 py-3 text-xs text-white outline-none transition-all placeholder-[#5A6078]"
+                  placeholder="name@company.com"
+                  className="w-full h-10 bg-canvas border border-hairline focus:border-accent rounded-lg px-3.5 text-sm text-ink outline-none transition-colors placeholder-ink-muted"
                 />
               </div>
 
-              {/* Password Field */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-white flex items-center gap-1.5">
-                    <Lock size={13} className="text-[#3B82F6]" /> Password
+                  <label className="text-xs font-medium text-ink">
+                    Password
                   </label>
                   {mode === "login" && (
                     <button
                       type="button"
-                      onClick={() => alert("Password reset link sent to your email.")}
-                      className="text-xs text-[#3B82F6] hover:underline font-semibold"
+                      onClick={() => alert("Password reset instructions sent to your email.")}
+                      className="text-xs text-accent-ink hover:underline font-medium"
                     >
-                      Forgot Password?
+                      Forgot password
                     </button>
                   )}
                 </div>
@@ -396,30 +290,36 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full bg-[#0A0A0A]/90 border border-white/[0.1] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6]/50 rounded-2xl px-4 py-3 text-xs text-white outline-none transition-all pr-12 placeholder-[#5A6078]"
+                    placeholder="Enter password"
+                    className="w-full h-10 bg-canvas border border-hairline focus:border-accent rounded-lg px-3.5 pr-10 text-sm text-ink outline-none transition-colors placeholder-ink-muted"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-3.5 text-[#8A90A6] hover:text-white transition-colors"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-2.5 text-ink-muted hover:text-ink transition-colors"
                   >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" strokeWidth={1.5} />
+                    ) : (
+                      <Eye className="w-4 h-4" strokeWidth={1.5} />
+                    )}
                   </button>
                 </div>
 
-                {/* Password Strength Indicator (Register Mode) */}
                 {mode === "register" && password.length > 0 && (
-                  <div className="space-y-1 pt-1">
-                    <div className="flex items-center justify-between text-[10px] font-mono text-[#8A90A6]">
-                      <span>Password Strength:</span>
-                      <span className="font-bold text-white">{strengthLabels[strengthScore - 1] || "Too Short"}</span>
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-xs text-ink-muted">
+                      <span>Password strength</span>
+                      <span className="font-medium text-ink">
+                        {strengthLabels[strengthScore - 1] || "Too short"}
+                      </span>
                     </div>
-                    <div className="h-1.5 w-full bg-white/[0.08] rounded-full overflow-hidden flex gap-1">
+                    <div className="h-1 w-full bg-raised rounded-full overflow-hidden flex gap-1">
                       {[1, 2, 3, 4].map((step) => (
                         <div
                           key={step}
-                          className={`h-full flex-1 rounded-full transition-all duration-300 ${
+                          className={`h-full flex-1 rounded-full transition-colors duration-200 ${
                             step <= strengthScore ? strengthColors[strengthScore - 1] : "bg-transparent"
                           }`}
                         />
@@ -429,56 +329,52 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 )}
               </div>
 
-              {/* Remember Me Checkbox */}
               {mode === "login" && (
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <label className="flex items-center gap-2 text-[#8A90A6] cursor-pointer">
+                <div className="flex items-center justify-between text-xs pt-0.5">
+                  <label className="flex items-center gap-2 text-ink-secondary cursor-pointer">
                     <input
                       type="checkbox"
                       checked={rememberMe}
                       onChange={(e) => setRememberMe(e.target.checked)}
-                      className="rounded border-white/[0.1] text-[#3B82F6] focus:ring-0 cursor-pointer bg-[#0A0A0A]"
+                      className="rounded border-hairline text-accent focus:ring-accent bg-canvas cursor-pointer"
                     />
                     <span>Remember me for 30 days</span>
                   </label>
                 </div>
               )}
 
-              {/* Large Gradient CTA Button */}
               <button
                 type="submit"
                 disabled={loading || success}
-                className="w-full py-3.5 px-6 rounded-2xl font-bold text-xs text-white bg-gradient-to-r from-[#3B82F6] via-[#06B6D4] to-[#8B5CF6] hover:opacity-90 transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-500/25 disabled:opacity-50"
+                className="w-full h-10 px-4 rounded-lg font-medium text-sm text-accent-fg bg-accent hover:bg-accent-hover shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] transition-[background-color,transform,opacity] duration-150 ease-editorial active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                <span>{mode === "login" ? "Sign In to Iris View" : "Create Enterprise Account"}</span>
+                <span>{mode === "login" ? "Sign in" : "Create account"}</span>
                 {success ? (
-                  <Check size={16} className="text-white" />
+                  <Check className="w-4 h-4" strokeWidth={1.75} />
                 ) : loading ? (
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
-                  <ArrowRight size={15} />
+                  <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
                 )}
               </button>
             </form>
 
-            {/* Divider */}
-            <div className="relative flex items-center justify-center my-4">
+            <div className="relative flex items-center justify-center my-2">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-white/[0.08]" />
+                <div className="w-full border-t border-hairline" />
               </div>
-              <span className="relative px-3 bg-[#121216] text-[11px] font-mono uppercase text-[#8A90A6]">
-                Or authenticate with
+              <span className="relative px-3 bg-surface text-xs text-ink-muted">
+                or
               </span>
             </div>
 
-            {/* Google Sign-In Button */}
             <button
               type="button"
               onClick={handleGoogleLogin}
               disabled={loading || success}
-              className="w-full py-3 px-6 rounded-2xl bg-[#0A0A0A]/90 border border-white/[0.1] hover:border-[#3B82F6]/50 hover:bg-white/[0.05] text-xs font-semibold text-white flex items-center justify-center gap-3 transition-all disabled:opacity-50 shadow-sm"
+              className="w-full h-10 px-4 rounded-lg bg-raised border border-hairline hover:border-[var(--border-strong)] text-sm font-medium text-ink flex items-center justify-center gap-2.5 transition-colors duration-150 disabled:opacity-50"
             >
-              <svg className="w-4 h-4" viewBox="0 0 24 24">
+              <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
                 <path
                   fill="#EA4335"
                   d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.3 9 5 12 5z"
@@ -498,25 +394,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </svg>
               <span>Continue with Google</span>
             </button>
-
           </motion.div>
 
-          {/* Switch Hint */}
-          <div className="text-center">
-            <p className="text-xs text-[#8A90A6]">
-              {mode === "login" ? "Don't have an enterprise account? " : "Already have an account? "}
-              <button
-                onClick={() => setMode(mode === "login" ? "register" : "login")}
-                className="text-[#3B82F6] hover:underline font-bold"
-              >
-                {mode === "login" ? "Create Account" : "Sign In"}
-              </button>
-            </p>
-          </div>
-
+          <p className="text-center text-xs text-ink-secondary">
+            {mode === "login" ? "No account yet? " : "Already have an account? "}
+            <button
+              onClick={() => setMode(mode === "login" ? "register" : "login")}
+              className="text-accent-ink hover:underline font-medium"
+            >
+              {mode === "login" ? "Create account" : "Sign in"}
+            </button>
+          </p>
         </div>
       </div>
-
     </div>
   );
 };

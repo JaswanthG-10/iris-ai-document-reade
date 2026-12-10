@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Building, Sun, Moon, Keyboard, HardDrive, LogOut, ChevronDown } from "lucide-react";
+import { Building2, Sun, Moon, Keyboard, HardDrive, LogOut, ChevronDown } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 
@@ -19,62 +19,92 @@ export const ProfileDropdown: React.FC = () => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  const initial = user?.name ? user.name[0].toUpperCase() : "I";
+
   return (
-    <div className="relative font-mono" ref={dropdownRef}>
+    <div className="relative font-sans" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2.5 p-1 rounded-xl hover:bg-[#F0F1F8] dark:hover:bg-slate-900 transition-colors"
+        className="flex items-center gap-2.5 h-9 px-2 rounded-lg hover:bg-raised transition-colors duration-150 ease-editorial"
       >
-        <div className="w-9 h-9 rounded-full bg-gradient-to-r from-purple-600 to-cyan-400 p-0.5 shadow-sm">
-          <div className="w-full h-full rounded-full bg-white dark:bg-slate-950 flex items-center justify-center text-xs font-bold text-[#8B5CF6]">
-            {user?.name ? user.name[0].toUpperCase() : "I"}
-          </div>
+        <div className="w-7 h-7 rounded-lg bg-raised border border-hairline flex items-center justify-center text-xs font-medium text-ink">
+          {initial}
         </div>
-        <div className="hidden sm:block text-xs text-left">
-          <div className="font-bold text-[#1A1D2E] dark:text-slate-100 leading-none">{user?.name || "Developer"}</div>
-          <div className="text-[10px] text-[#6B7085] dark:text-slate-400 mt-0.5">{user?.email || "dev@iris.ai"}</div>
+        <div className="hidden sm:block text-left">
+          <div className="text-xs font-medium text-ink leading-tight">{user?.name || "Workspace user"}</div>
+          <div className="text-[11px] text-ink-muted leading-tight">{user?.email || "user@iris.ai"}</div>
         </div>
-        <ChevronDown className="w-3.5 h-3.5 text-[#A0A4B8]" />
+        <ChevronDown className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.5} />
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 border border-[#E7E9F3] dark:border-slate-800 rounded-2xl shadow-xl p-1.5 z-50 text-xs space-y-0.5 animate-fade-in">
-          <div className="px-3 py-2 border-b border-[#E7E9F3] dark:border-slate-800">
-            <div className="font-bold text-[#1A1D2E] dark:text-slate-100">{user?.name || "Developer"}</div>
-            <div className="text-[10px] text-[#6B7085] dark:text-slate-400 truncate">{user?.email || "dev@iris.ai"}</div>
+        <div className="absolute right-0 mt-2 w-60 bg-surface border border-hairline rounded-xl shadow-[var(--shadow-popover)] p-1.5 z-50 text-xs space-y-0.5">
+          <div className="px-2.5 py-2 border-b border-hairline">
+            <div className="font-medium text-ink">{user?.name || "Workspace user"}</div>
+            <div className="text-[11px] text-ink-muted truncate">{user?.email || "user@iris.ai"}</div>
           </div>
 
-          <button onClick={() => { alert("Workspace: Iris Enterprise Main"); setIsOpen(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[#1A1D2E] dark:text-slate-200 hover:bg-[#F0F1F8] dark:hover:bg-slate-800">
-            <Building className="w-4 h-4 text-[#8B5CF6]" />
-            <span>Workspace: Enterprise</span>
+          <button
+            onClick={() => {
+              alert("Workspace: Iris Main Workspace");
+              setIsOpen(false);
+            }}
+            className="w-full h-8 flex items-center gap-2.5 px-2.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-raised transition-colors"
+          >
+            <Building2 className="w-4 h-4 text-ink-muted shrink-0" strokeWidth={1.5} />
+            <span>Main workspace</span>
           </button>
 
-          <button onClick={() => { toggleTheme(); setIsOpen(false); }} className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[#1A1D2E] dark:text-slate-200 hover:bg-[#F0F1F8] dark:hover:bg-slate-800">
+          <button
+            onClick={() => {
+              toggleTheme();
+              setIsOpen(false);
+            }}
+            className="w-full h-8 flex items-center justify-between px-2.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-raised transition-colors"
+          >
             <div className="flex items-center gap-2.5">
-              {theme === "dark" ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-[#8B5CF6]" />}
+              {theme === "dark" ? (
+                <Sun className="w-4 h-4 text-ink-muted shrink-0" strokeWidth={1.5} />
+              ) : (
+                <Moon className="w-4 h-4 text-ink-muted shrink-0" strokeWidth={1.5} />
+              )}
               <span>Appearance</span>
             </div>
-            <span className="text-[10px] text-[#A0A4B8] capitalize">{theme}</span>
+            <span className="text-[11px] text-ink-muted capitalize">{theme}</span>
           </button>
 
-          <button onClick={() => { alert("Keyboard Shortcuts:\n• Cmd+K: Quick Search & Commands\n• Esc: Close Modals"); setIsOpen(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[#1A1D2E] dark:text-slate-200 hover:bg-[#F0F1F8] dark:hover:bg-slate-800">
-            <Keyboard className="w-4 h-4 text-[#06B6D4]" />
-            <span>Keyboard Shortcuts</span>
+          <button
+            onClick={() => {
+              alert("Keyboard shortcuts:\n• Ctrl/Cmd+K: Quick search and commands\n• Esc: Close dialogs");
+              setIsOpen(false);
+            }}
+            className="w-full h-8 flex items-center gap-2.5 px-2.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-raised transition-colors"
+          >
+            <Keyboard className="w-4 h-4 text-ink-muted shrink-0" strokeWidth={1.5} />
+            <span>Keyboard shortcuts</span>
           </button>
 
-          <div className="px-3 py-2 border-t border-b border-[#E7E9F3] dark:border-slate-800 space-y-1">
-            <div className="flex justify-between text-[10px]">
-              <span className="text-[#6B7085] flex items-center gap-1"><HardDrive className="w-3 h-3 text-[#10B981]" /> Storage Meter</span>
-              <span className="font-bold text-[#1A1D2E] dark:text-slate-200">1.42 / 5.0 GB</span>
+          <div className="px-2.5 py-2 border-t border-b border-hairline space-y-1.5 my-1">
+            <div className="flex justify-between text-[11px] tabular-nums">
+              <span className="text-ink-muted flex items-center gap-1.5">
+                <HardDrive className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} /> Storage
+              </span>
+              <span className="font-mono text-ink-secondary">1.42 / 5.00 GB</span>
             </div>
-            <div className="w-full h-1.5 bg-[#F0F1F8] dark:bg-slate-800 rounded-full overflow-hidden">
-              <div className="h-full bg-gradient-to-r from-purple-600 to-cyan-500 rounded-full" style={{ width: "28.4%" }} />
+            <div className="w-full h-1.5 bg-raised rounded-full overflow-hidden">
+              <div className="h-full bg-accent rounded-full" style={{ width: "28.4%" }} />
             </div>
           </div>
 
-          <button onClick={() => { logout(); setIsOpen(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[#EF4444] hover:bg-[#FDEDED] dark:hover:bg-rose-950/30">
-            <LogOut className="w-4 h-4" />
-            <span className="font-bold">Logout</span>
+          <button
+            onClick={() => {
+              logout();
+              setIsOpen(false);
+            }}
+            className="w-full h-8 flex items-center gap-2.5 px-2.5 rounded-lg text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors"
+          >
+            <LogOut className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+            <span className="font-medium">Sign out</span>
           </button>
         </div>
       )}

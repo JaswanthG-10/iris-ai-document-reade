@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { FileText, Download, Trash2, X, Share2, Layers, BookOpen } from "lucide-react";
+import { Button } from "./DesignSystem";
 
 export interface PinnedReportItem {
   id: string;
@@ -25,21 +26,21 @@ export const ReportCompilerModal: React.FC<ReportCompilerModalProps> = ({
   onRemoveItem,
   onClearAll
 }) => {
-  if (!isOpen) return null;
-
-  const [reportTitle, setReportTitle] = useState("Iris AI Executive Briefing Report");
+  const [reportTitle, setReportTitle] = useState("Iris AI Executive Briefing");
   const [downloading, setDownloading] = useState(false);
+
+  if (!isOpen) return null;
 
   const handleExport = (format: "markdown" | "pdf") => {
     setDownloading(true);
 
     let docText = `# ${reportTitle}\n\n`;
-    docText += `*Compiled via Iris AI Team Workspaces on ${new Date().toLocaleDateString()}*\n\n---\n\n`;
+    docText += `Compiled on ${new Date().toLocaleDateString()}\n\n---\n\n`;
 
     pinnedItems.forEach((item, idx) => {
       docText += `## ${idx + 1}. ${item.title}\n\n`;
       docText += `${item.content}\n\n`;
-      docText += `> **Source**: ${item.docTitle || "Document"} (Page ${item.pageNumber || 1}) — ${item.citationLabel || "[Doc-0]"}\n\n---\n\n`;
+      docText += `> Source: ${item.docTitle || "Document"} (p. ${item.pageNumber || 1}) — ${item.citationLabel || `[Doc-${idx}]`}\n\n---\n\n`;
     });
 
     if (format === "markdown") {
@@ -51,7 +52,6 @@ export const ReportCompilerModal: React.FC<ReportCompilerModalProps> = ({
       a.click();
       URL.revokeObjectURL(url);
     } else {
-      // PDF export fallback via printable text window
       const win = window.open("", "_blank");
       if (win) {
         win.document.write(`
@@ -59,11 +59,11 @@ export const ReportCompilerModal: React.FC<ReportCompilerModalProps> = ({
             <head>
               <title>${reportTitle}</title>
               <style>
-                body { font-family: system-ui, sans-serif; padding: 40px; color: #111; line-height: 1.6; }
-                h1 { color: #4F46E5; border-bottom: 2px solid #EEE; pb: 10px; }
-                h2 { color: #333; margin-top: 24px; }
-                blockquote { background: #F8F9FC; border-left: 4px solid #6E6BFF; padding: 12px; font-size: 13px; color: #555; }
-                hr { border: none; border-top: 1px solid #EEE; margin: 20px 0; }
+                body { font-family: system-ui, sans-serif; padding: 40px; color: #1c1917; line-height: 1.6; }
+                h1 { color: #1c1917; border-bottom: 1px solid #e7e5e4; padding-bottom: 10px; }
+                h2 { color: #292524; margin-top: 24px; }
+                blockquote { background: #f7f5f0; border-left: 3px solid #4338ca; padding: 12px; font-size: 13px; color: #57534e; }
+                hr { border: none; border-top: 1px solid #e7e5e4; margin: 20px 0; }
               </style>
             </head>
             <body>
@@ -78,88 +78,91 @@ export const ReportCompilerModal: React.FC<ReportCompilerModalProps> = ({
 
     setTimeout(() => {
       setDownloading(false);
-    }, 600);
+    }, 400);
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-md z-50 flex items-center justify-center p-4 font-mono select-none animate-fade-in text-[#EDEFF7]">
-      <div className="bg-[#12151F] border border-[#232838] rounded-3xl p-6 sm:p-8 max-w-3xl w-full shadow-2xl space-y-6 relative overflow-hidden flex flex-col max-h-[90vh]">
-        
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#232838] pb-4">
+    <div
+      className="fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4 font-sans text-ink"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-surface border border-hairline rounded-2xl p-6 max-w-3xl w-full shadow-[var(--shadow-popover)] space-y-5 flex flex-col max-h-[90vh]"
+      >
+        <div className="flex items-start justify-between border-b border-hairline pb-4 gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#6E6BFF] to-[#3FD0C9] p-0.5 flex items-center justify-center text-white shadow-md">
-              <FileText className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-lg bg-raised border border-hairline flex items-center justify-center text-ink-secondary shrink-0">
+              <FileText className="w-4 h-4" strokeWidth={1.5} />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-white tracking-tight">
-                Team Report Compiler & Exporter
-              </h2>
-              <p className="text-[10px] text-[#8A90A6]">
-                Compile pinned findings into a formatted executive deliverable ({pinnedItems.length} Pinned Items)
+              <h2 className="text-base font-medium text-ink">Report compiler</h2>
+              <p className="text-xs text-ink-muted tabular-nums">
+                {pinnedItems.length} pinned findings ready for export
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl bg-[#1A1E2B] border border-[#232838] text-[#8A90A6] hover:text-white transition-colors"
+            aria-label="Close report compiler"
+            className="h-8 w-8 flex items-center justify-center rounded-lg bg-raised border border-hairline text-ink-muted hover:text-ink transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
 
-        {/* Report Title Input */}
-        <div className="space-y-2">
-          <label className="text-[11px] font-bold text-[#8A90A6] uppercase tracking-wider">
-            Deliverable Document Title
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-ink block">
+            Document title
           </label>
           <input
             type="text"
             value={reportTitle}
             onChange={(e) => setReportTitle(e.target.value)}
-            className="w-full bg-[#0B0D14] border border-[#232838] focus:border-[#6E6BFF] rounded-2xl px-4 py-2.5 text-xs text-white outline-none transition-all"
+            className="w-full h-10 bg-canvas border border-hairline focus:border-accent rounded-lg px-3.5 text-sm text-ink outline-none transition-colors"
           />
         </div>
 
-        {/* Pinned Items List */}
         <div className="flex-1 overflow-y-auto space-y-3 pr-1">
           {pinnedItems.length === 0 ? (
-            <div className="p-8 text-center border border-dashed border-[#232838] rounded-2xl space-y-2 text-[#8A90A6]">
-              <Layers className="w-8 h-8 mx-auto text-[#6E6BFF] animate-pulse" />
-              <p className="text-xs font-bold text-white">No Pinned Findings Yet</p>
-              <p className="text-[11px] max-w-xs mx-auto">
-                Click "Pin to Report" on any finding or chat response to build your compiled team deliverable.
+            <div className="p-8 text-center border border-dashed border-hairline rounded-xl space-y-2 text-ink-muted">
+              <Layers className="w-6 h-6 mx-auto text-ink-muted" strokeWidth={1.5} />
+              <p className="text-sm font-medium text-ink">No pinned findings yet</p>
+              <p className="text-xs max-w-xs mx-auto">
+                Pin takeaways from document summaries or chat responses to compile them here
               </p>
             </div>
           ) : (
             pinnedItems.map((item, idx) => (
               <div
                 key={item.id}
-                className="p-4 rounded-2xl bg-[#1A1E2B] border border-[#232838] hover:border-[#6E6BFF]/40 transition-all space-y-2 relative group"
+                className="p-4 rounded-xl bg-canvas border border-hairline space-y-2"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-[#6E6BFF]">
-                    Item #{idx + 1}: {item.title}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-accent-ink tabular-nums">
+                    {idx + 1}. {item.title}
                   </span>
                   <button
                     onClick={() => onRemoveItem(item.id)}
-                    className="p-1 rounded bg-[#0B0D14] text-[#8A90A6] hover:text-red-400 transition-colors"
-                    title="Remove from report"
+                    aria-label="Remove item"
+                    className="p-1 rounded text-ink-muted hover:text-[var(--danger)] transition-colors"
+                    title="Remove"
                   >
-                    <Trash2 size={12} />
+                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                   </button>
                 </div>
 
-                <p className="text-xs text-[#EDEFF7] line-clamp-3 leading-relaxed">
+                <p className="text-xs text-ink-secondary line-clamp-3 leading-relaxed">
                   {item.content}
                 </p>
 
-                <div className="pt-2 border-t border-[#232838] flex items-center justify-between text-[10px] text-[#8A90A6]">
-                  <span className="flex items-center gap-1">
-                    <BookOpen size={11} className="text-[#3FD0C9]" /> {item.docTitle || "Document"} (Page {item.pageNumber || 1})
+                <div className="pt-2 border-t border-hairline flex items-center justify-between text-[11px] text-ink-muted font-mono">
+                  <span className="flex items-center gap-1.5">
+                    <BookOpen className="w-3 h-3" strokeWidth={1.5} />
+                    {item.docTitle || "Document"} · p. {item.pageNumber || 1}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-[#0B0D14] border border-[#232838] font-bold text-[#6E6BFF]">
+                  <span className="px-1.5 py-0.5 rounded bg-accent-soft text-accent-ink border border-accent/20">
                     {item.citationLabel || `[Doc-${idx}]`}
                   </span>
                 </div>
@@ -168,35 +171,37 @@ export const ReportCompilerModal: React.FC<ReportCompilerModalProps> = ({
           )}
         </div>
 
-        {/* Footer Actions */}
-        <div className="pt-4 border-t border-[#232838] flex flex-wrap items-center justify-between gap-3 text-xs">
-          <button
+        <div className="pt-4 border-t border-hairline flex flex-wrap items-center justify-between gap-3">
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={onClearAll}
             disabled={pinnedItems.length === 0}
-            className="px-3 py-2 rounded-xl bg-[#1A1E2B] border border-[#232838] hover:text-red-400 text-[#8A90A6] transition-colors disabled:opacity-50"
           >
-            Clear Deck
-          </button>
+            Clear all
+          </Button>
 
           <div className="flex items-center gap-2">
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => handleExport("markdown")}
               disabled={pinnedItems.length === 0 || downloading}
-              className="px-4 py-2.5 rounded-xl bg-[#1A1E2B] border border-[#232838] hover:border-[#6E6BFF] text-[#EDEFF7] font-bold flex items-center gap-1.5 transition-all disabled:opacity-50"
             >
-              <Download size={13} /> Export Markdown (.md)
-            </button>
+              <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Export markdown</span>
+            </Button>
 
-            <button
+            <Button
+              size="sm"
               onClick={() => handleExport("pdf")}
               disabled={pinnedItems.length === 0 || downloading}
-              className="px-4 py-2.5 rounded-xl cta-gradient-btn text-white font-bold flex items-center gap-1.5 shadow-md disabled:opacity-50"
             >
-              <Share2 size={13} /> Compile & Print PDF
-            </button>
+              <Share2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Print PDF</span>
+            </Button>
           </div>
         </div>
-
       </div>
     </div>
   );

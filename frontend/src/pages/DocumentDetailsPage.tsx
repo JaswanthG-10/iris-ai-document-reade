@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from "react";
-import { 
-  FileText, 
-  Send, 
-  ArrowLeft, 
+import {
+  FileText,
+  Send,
+  ArrowLeft,
   Clock,
   ChevronLeft,
   ChevronRight,
   MessageSquare,
-  Sparkles,
   Layers,
   FileCode,
   Hash
@@ -34,17 +33,16 @@ export const DocumentDetailsPage: React.FC<DocumentDetailsPageProps> = ({
   const [convId, setConvId] = useState<number | null>(null);
 
   useEffect(() => {
-    // Initialize scoped conversation for this document
     const initScopedChat = async () => {
       try {
-        const conv = await chatApi.createConversation(`Scoped Session: ${document.display_name}`);
+        const conv = await chatApi.createConversation(`Scoped: ${document.display_name}`);
         setConvId(conv.id);
         setMessages([
           {
             id: 1,
             conversation_id: conv.id,
             role: "assistant",
-            content: `Scoped RAG session active for **${document.display_name}**. Ask any question specifically regarding this document's vector chunks.`,
+            content: `Scoped session ready for ${document.display_name}. Questions here retrieve passages only from this document.`,
             model_name: "gemini-2.0-flash",
             created_at: new Date().toISOString()
           }
@@ -54,7 +52,7 @@ export const DocumentDetailsPage: React.FC<DocumentDetailsPageProps> = ({
       }
     };
     initScopedChat();
-  }, [document.id]);
+  }, [document.id, document.display_name]);
 
   const handleSendQuery = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,7 +81,7 @@ export const DocumentDetailsPage: React.FC<DocumentDetailsPageProps> = ({
         id: Date.now() + 1,
         conversation_id: convId,
         role: "assistant",
-        content: `Error querying document: ${err.message || "RAG engine unreachable"}`,
+        content: `Error querying document: ${err.message || "Service unreachable"}`,
         model_name: null,
         created_at: new Date().toISOString()
       };
@@ -93,151 +91,170 @@ export const DocumentDetailsPage: React.FC<DocumentDetailsPageProps> = ({
     }
   };
 
-  const formatSize = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2) + " MB";
+  const formatSize = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   const totalPages = document.page_count || 1;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto p-4 sm:p-6 font-sans">
-      {/* Top Header Navigation */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-[#E7E9F3] dark:border-slate-800 rounded-3xl p-6 shadow-sm">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" onClick={onBack}>
-            <ArrowLeft className="w-4 h-4 mr-1.5" /> Back to Library
+    <div className="space-y-6 max-w-7xl mx-auto p-6 font-sans text-ink">
+      {/* Top Navigation & Document Title */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-hairline">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <Button variant="secondary" size="sm" onClick={onBack} className="shrink-0">
+            <ArrowLeft className="w-4 h-4" strokeWidth={1.5} />
+            <span>Library</span>
           </Button>
-          <div className="h-4 w-px bg-[#E7E9F3] dark:bg-slate-800" />
-          <div>
-            <h1 className="text-lg font-extrabold text-[#1A1D2E] dark:text-white flex items-center gap-2">
-              <FileText className="w-5 h-5 text-[#8B5CF6]" />
-              {document.display_name}
+          <div className="h-5 w-px bg-hairline hidden sm:block shrink-0" />
+          <div className="min-w-0">
+            <h1 className="text-xl font-medium text-ink flex items-center gap-2 truncate">
+              <FileText className="w-5 h-5 text-ink-muted shrink-0" strokeWidth={1.5} />
+              <span className="truncate">{document.display_name}</span>
             </h1>
-            <p className="text-xs text-[#6B7085] dark:text-slate-400 font-mono">
-              Original: {document.original_name}
+            <p className="text-xs text-ink-muted font-mono truncate">
+              {document.original_name}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Badge variant={document.status === "Ready" ? "emerald" : "amber"}>
+        <div className="flex items-center gap-3 shrink-0">
+          <Badge variant={document.status === "Ready" ? "emerald" : document.status === "Failed" ? "rose" : "amber"}>
             {document.status}
           </Badge>
 
           {onOpenChatWithDoc && (
             <Button size="sm" onClick={() => onOpenChatWithDoc(document.id)}>
-              <MessageSquare className="w-4 h-4 mr-1.5" /> Open in Iris Chat
+              <MessageSquare className="w-4 h-4" strokeWidth={1.5} />
+              <span>Open in chat</span>
             </Button>
           )}
         </div>
       </div>
 
-      {/* Grid Layout: Extended Specs & Scoped RAG Drawer */}
+      {/* Main Content Split */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Extended Metadata & Page Viewer */}
+        {/* Left Column: Metadata & Passage Viewer */}
         <div className="lg:col-span-2 space-y-6">
-          <Card className="p-6 space-y-4 border-[#E7E9F3] dark:border-slate-800">
-            <h2 className="text-sm font-bold text-[#1A1D2E] dark:text-white uppercase tracking-wider font-mono flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#8B5CF6]" /> Document Extended Telemetry
+          <Card className="p-5 space-y-4">
+            <h2 className="text-sm font-medium text-ink flex items-center gap-2">
+              <Layers className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+              <span>Document metadata</span>
             </h2>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-              <div className="p-3 rounded-2xl bg-[#F8F9FC] dark:bg-slate-950 border border-[#E7E9F3] dark:border-slate-800">
-                <span className="text-[10px] text-[#6B7085] block">FILE SIZE</span>
-                <span className="font-bold text-[#06B6D4] text-sm">{formatSize(document.size_bytes)}</span>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-[#F8F9FC] dark:bg-slate-950 border border-[#E7E9F3] dark:border-slate-800">
-                <span className="text-[10px] text-[#6B7085] block">PAGE COUNT</span>
-                <span className="font-bold text-[#1A1D2E] dark:text-slate-100 text-sm">{totalPages} Pages</span>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-[#F8F9FC] dark:bg-slate-950 border border-[#E7E9F3] dark:border-slate-800">
-                <span className="text-[10px] text-[#6B7085] block">EXTRACTED TEXT</span>
-                <span className="font-bold text-[#8B5CF6] text-sm">
-                  {document.extracted_text_length ? `${document.extracted_text_length.toLocaleString()} chars` : `~${(totalPages * 1450).toLocaleString()} chars`}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3 rounded-lg bg-canvas border border-hairline space-y-1">
+                <span className="text-xs text-ink-muted block">File size</span>
+                <span className="font-mono text-sm font-medium text-ink tabular-nums">
+                  {formatSize(document.size_bytes)}
                 </span>
               </div>
 
-              <div className="p-3 rounded-2xl bg-[#F8F9FC] dark:bg-slate-950 border border-[#E7E9F3] dark:border-slate-800">
-                <span className="text-[10px] text-[#6B7085] block">FILE FORMAT</span>
-                <span className="font-bold text-[#10B981] text-sm uppercase">{document.file_type || "pdf"}</span>
+              <div className="p-3 rounded-lg bg-canvas border border-hairline space-y-1">
+                <span className="text-xs text-ink-muted block">Pages</span>
+                <span className="font-mono text-sm font-medium text-ink tabular-nums">
+                  {totalPages}
+                </span>
+              </div>
+
+              <div className="p-3 rounded-lg bg-canvas border border-hairline space-y-1">
+                <span className="text-xs text-ink-muted block">Extracted text</span>
+                <span className="font-mono text-sm font-medium text-ink tabular-nums">
+                  {document.extracted_text_length
+                    ? `${document.extracted_text_length.toLocaleString()} chars`
+                    : `~${(totalPages * 1450).toLocaleString()} chars`}
+                </span>
+              </div>
+
+              <div className="p-3 rounded-lg bg-canvas border border-hairline space-y-1">
+                <span className="text-xs text-ink-muted block">Format</span>
+                <span className="font-mono text-sm font-medium text-ink uppercase">
+                  {document.file_type || "pdf"}
+                </span>
               </div>
             </div>
 
-            <div className="pt-2 text-xs font-mono text-[#6B7085] dark:text-slate-400 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[#A0A4B8]" />
-              Uploaded on {new Date(document.created_at).toLocaleString()}
+            <div className="pt-1 text-xs text-ink-muted flex items-center gap-1.5 font-mono">
+              <Clock className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Uploaded {new Date(document.created_at).toLocaleString()}</span>
             </div>
           </Card>
 
-          {/* Page Passage Preview Card */}
-          <Card className="p-6 space-y-4 border-[#E7E9F3] dark:border-slate-800">
+          {/* Page Passage Preview */}
+          <Card className="p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#1A1D2E] dark:text-white font-mono flex items-center gap-2">
-                <FileCode className="w-4 h-4 text-[#06B6D4]" /> Page {activePage} Vector Passage Excerpt
+              <h3 className="text-sm font-medium text-ink flex items-center gap-2">
+                <FileCode className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+                <span>Page {activePage} indexed passage</span>
               </h3>
 
               <div className="flex items-center gap-2">
                 <button
                   disabled={activePage <= 1}
                   onClick={() => setActivePage((p) => Math.max(1, p - 1))}
-                  className="p-1.5 rounded-lg bg-[#F8F9FC] dark:bg-slate-950 border border-[#E7E9F3] dark:border-slate-800 disabled:opacity-40 text-[#6B7085]"
+                  aria-label="Previous page"
+                  className="h-8 w-8 flex items-center justify-center rounded-lg bg-canvas border border-hairline disabled:opacity-40 text-ink-secondary hover:text-ink transition-colors"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
                 </button>
-                <span className="text-xs font-mono font-bold text-[#1A1D2E] dark:text-slate-200">
+                <span className="text-xs font-mono text-ink-secondary tabular-nums px-1">
                   {activePage} / {totalPages}
                 </span>
                 <button
                   disabled={activePage >= totalPages}
                   onClick={() => setActivePage((p) => Math.min(totalPages, p + 1))}
-                  className="p-1.5 rounded-lg bg-[#F8F9FC] dark:bg-slate-950 border border-[#E7E9F3] dark:border-slate-800 disabled:opacity-40 text-[#6B7085]"
+                  aria-label="Next page"
+                  className="h-8 w-8 flex items-center justify-center rounded-lg bg-canvas border border-hairline disabled:opacity-40 text-ink-secondary hover:text-ink transition-colors"
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
                 </button>
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#F8F9FC] dark:bg-slate-950 border border-[#E7E9F3] dark:border-slate-800 text-xs font-mono leading-relaxed text-[#1A1D2E] dark:text-slate-300 min-h-[160px]">
-              <p className="text-[#8B5CF6] font-bold mb-2">[Excerpt Vector Chunk — Page {activePage}]</p>
+            <div className="p-4 rounded-lg bg-canvas border border-hairline text-sm leading-relaxed text-ink-secondary min-h-[160px] space-y-2">
+              <p className="text-xs font-mono text-accent-ink font-medium">
+                Passage index · Page {activePage}
+              </p>
               <p>
-                Document "{document.display_name}" is indexed into ChromaDB with 1536-dimensional vector embeddings. Section {activePage} details compliance criteria, latency specifications, and operational metrics.
+                "{document.display_name}" is indexed in the vector store for page-level retrieval. Ask a question in the scoped panel to inspect exact matched excerpts from page {activePage} and surrounding sections.
               </p>
             </div>
           </Card>
         </div>
 
-        {/* Right Column: Scoped Real RAG Chat */}
-        <div className="space-y-4">
-          <Card className="p-5 flex flex-col h-[520px] justify-between border-[#E7E9F3] dark:border-slate-800">
-            <div className="space-y-3 pb-3 border-b border-[#E7E9F3] dark:border-slate-800">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#8B5CF6] font-mono flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#8B5CF6]" /> Scoped Document RAG Query
-              </h3>
-              <p className="text-[11px] text-[#6B7085] dark:text-slate-400 font-mono">
-                Questions here query <strong>only</strong> vector chunks from this document.
+        {/* Right Column: Scoped Document Chat */}
+        <div>
+          <Card className="p-4 flex flex-col h-[540px] justify-between">
+            <div className="space-y-1 pb-3 border-b border-hairline">
+              <h3 className="text-sm font-medium text-ink">Scoped Q&A</h3>
+              <p className="text-xs text-ink-muted">
+                Retrieves passages strictly from this document
               </p>
             </div>
 
-            {/* Chat Messages Feed */}
-            <div className="flex-1 overflow-y-auto space-y-3 py-3 pr-1 text-xs font-mono">
+            <div className="flex-1 overflow-y-auto space-y-3 py-4 pr-1 text-sm">
               {messages.map((m) => (
                 <div
                   key={m.id}
-                  className={`p-3 rounded-2xl ${
+                  className={`p-3 rounded-lg border ${
                     m.role === "user"
-                      ? "bg-purple-500/10 text-purple-600 dark:text-purple-300 border border-purple-500/20 ml-6"
-                      : "bg-[#F8F9FC] dark:bg-slate-950 text-[#1A1D2E] dark:text-slate-200 border border-[#E7E9F3] dark:border-slate-800 mr-6"
+                      ? "bg-accent-soft text-ink border-accent/20 ml-6"
+                      : "bg-canvas text-ink-secondary border-hairline mr-4"
                   }`}
                 >
-                  <div className="text-[10px] text-[#6B7085] mb-1 font-bold">
-                    {m.role === "user" ? "YOU" : "IRIS AI RAG ENGINE"}
+                  <div className="text-[11px] font-medium text-ink-muted mb-1">
+                    {m.role === "user" ? "You" : "Iris AI"}
                   </div>
-                  <p className="whitespace-pre-wrap">{m.content}</p>
+                  <p className="whitespace-pre-wrap leading-relaxed text-ink">{m.content}</p>
 
                   {m.sources && m.sources.length > 0 && (
-                    <div className="mt-2 pt-2 border-t border-[#E7E9F3] dark:border-slate-800 space-y-1">
+                    <div className="mt-2 pt-2 border-t border-hairline space-y-1">
                       {m.sources.map((s, idx) => (
-                        <div key={idx} className="text-[10px] text-[#06B6D4] flex items-center gap-1 font-bold">
-                          <Hash className="w-3 h-3" /> Citation: Page {s.page_number || 1} (Score: {Math.round((s.relevance_score || 0.9) * 100)}%)
+                        <div
+                          key={idx}
+                          className="text-[11px] font-mono text-accent-ink flex items-center gap-1 tabular-nums"
+                        >
+                          <Hash className="w-3 h-3" strokeWidth={1.5} />
+                          <span>
+                            p. {s.page_number || 1} ({Math.round((s.relevance_score || 0.9) * 100)}% match)
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -246,24 +263,23 @@ export const DocumentDetailsPage: React.FC<DocumentDetailsPageProps> = ({
               ))}
 
               {isQuerying && (
-                <div className="p-3 rounded-2xl bg-[#F8F9FC] dark:bg-slate-950 border border-[#E7E9F3] dark:border-slate-800 text-xs font-mono text-[#8B5CF6] flex items-center gap-2">
-                  <span className="w-3 h-3 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
-                  Retrieving vector passages from {document.display_name}...
+                <div className="p-3 rounded-lg bg-canvas border border-hairline text-xs text-ink-secondary flex items-center gap-2">
+                  <span className="w-3 h-3 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+                  <span>Retrieving passages from {document.display_name}</span>
                 </div>
               )}
             </div>
 
-            {/* Input Form */}
-            <form onSubmit={handleSendQuery} className="pt-2 border-t border-[#E7E9F3] dark:border-slate-800 flex items-center gap-2">
+            <form onSubmit={handleSendQuery} className="pt-3 border-t border-hairline flex items-center gap-2">
               <input
                 type="text"
-                placeholder="Ask about this document..."
+                placeholder="Ask about this document"
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
-                className="flex-1 px-3 py-2 text-xs rounded-xl bg-[#F8F9FC] dark:bg-slate-950 border border-[#E7E9F3] dark:border-slate-800 text-[#1A1D2E] dark:text-slate-100 placeholder-[#A0A4B8] focus:outline-none focus:border-[#8B5CF6] font-mono"
+                className="flex-1 h-9 px-3 text-sm rounded-lg bg-canvas border border-hairline text-ink placeholder-ink-muted focus:outline-none focus:border-accent"
               />
-              <Button type="submit" size="sm" disabled={isQuerying || !queryInput.trim()}>
-                <Send className="w-3.5 h-3.5" />
+              <Button type="submit" size="sm" disabled={isQuerying || !queryInput.trim()} aria-label="Send query">
+                <Send className="w-3.5 h-3.5" strokeWidth={1.5} />
               </Button>
             </form>
           </Card>

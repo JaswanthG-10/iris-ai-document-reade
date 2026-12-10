@@ -1,15 +1,16 @@
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { 
-  FileText, 
-  Search, 
-  Upload, 
-  Trash2, 
-  Grid, 
-  List, 
-  Star, 
+import {
+  FileText,
+  Search,
+  Upload,
+  Trash2,
+  LayoutGrid,
+  List,
+  Star,
   BookOpen
 } from "lucide-react";
+import { Button, Badge, Skeleton } from "../components/ui/DesignSystem";
 import type { Document } from "../types";
 
 interface DocumentLibraryPageProps {
@@ -29,7 +30,7 @@ export const DocumentLibraryPage: React.FC<DocumentLibraryPageProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [sortBy] = useState<"name" | "date" | "size">("date");
+  const [sortBy, setSortBy] = useState<"name" | "date" | "size">("date");
   const [favorites, setFavorites] = useState<number[]>([]);
 
   const toggleFavorite = (id: number, e: React.MouseEvent) => {
@@ -49,80 +50,76 @@ export const DocumentLibraryPage: React.FC<DocumentLibraryPageProps> = ({
       return b.id - a.id;
     });
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: { staggerChildren: 0.05 }
-    }
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, scale: 0.96, y: 10 },
-    show: { opacity: 1, scale: 1, y: 0, transition: { duration: 0.25 } }
-  };
-
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="space-y-6 max-w-7xl mx-auto p-6 font-sans select-none text-[#EDEFF7] relative z-10"
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-6 max-w-7xl mx-auto p-6 font-sans text-ink"
     >
-      {/* Header Bar */}
-      <motion.div
-        initial={{ y: -15, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6 rounded-3xl bg-[#12151F]/90 backdrop-blur-xl border border-[#232838] shadow-2xl"
-      >
-        <div>
-          <h1 className="text-2xl font-black text-white tracking-tight">
-            Document Intelligence Library
+      {/* Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-hairline">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-medium text-ink tracking-tight">
+            Document library
           </h1>
-          <p className="text-xs text-[#8A90A6]">
-            Manage your uploaded files, trigger AI document summaries, and launch chat analysis.
+          <p className="text-sm text-ink-secondary">
+            Browse uploaded files, inspect extracted text, and manage your indexed corpus
           </p>
         </div>
 
-        <motion.button
-          whileHover={{ scale: 1.03, y: -2 }}
-          whileTap={{ scale: 0.97 }}
-          onClick={onOpenUpload}
-          className="py-3 px-6 rounded-2xl bg-gradient-to-r from-[#6E6BFF] to-[#3FD0C9] text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-indigo-500/20"
-        >
-          <Upload size={16} /> Upload New Document
-        </motion.button>
-      </motion.div>
+        <Button onClick={onOpenUpload} size="md" className="shrink-0 self-start sm:self-auto">
+          <Upload className="w-4 h-4" strokeWidth={1.5} />
+          <span>Upload document</span>
+        </Button>
+      </div>
 
-      {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl bg-[#12151F]/90 backdrop-blur-xl border border-[#232838] shadow-xl">
+      {/* Filter & View Bar */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="relative w-full sm:w-80">
-          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6E6BFF]" />
+          <Search
+            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none"
+            strokeWidth={1.5}
+          />
           <input
             type="text"
-            placeholder="Search documents by title..."
+            placeholder="Search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#1A1E2B] border border-[#232838] focus:border-[#6E6BFF] text-xs rounded-xl pl-10 pr-4 py-2.5 text-white placeholder-[#8A90A6] focus:outline-none transition-all"
+            className="w-full h-9 bg-surface border border-hairline focus:border-accent text-sm rounded-lg pl-9 pr-3 text-ink placeholder-ink-muted focus:outline-none transition-colors"
           />
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-          <div className="flex items-center bg-[#1A1E2B] border border-[#232838] rounded-xl p-1">
+        <div className="flex items-center justify-between sm:justify-end gap-3">
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as "name" | "date" | "size")}
+            aria-label="Sort documents"
+            className="h-9 px-3 rounded-lg bg-surface border border-hairline text-xs text-ink focus:outline-none focus:border-accent"
+          >
+            <option value="date">Newest first</option>
+            <option value="name">Name (A–Z)</option>
+            <option value="size">Largest file</option>
+          </select>
+
+          <div className="flex items-center bg-surface border border-hairline rounded-lg p-0.5">
             <button
               onClick={() => setViewMode("grid")}
-              className={`p-1.5 rounded-lg text-xs transition-all ${
-                viewMode === "grid" ? "bg-[#6E6BFF] text-white" : "text-[#8A90A6] hover:text-white"
+              aria-label="Grid view"
+              className={`h-8 w-8 flex items-center justify-center rounded-md transition-colors ${
+                viewMode === "grid" ? "bg-raised text-ink" : "text-ink-muted hover:text-ink"
               }`}
             >
-              <Grid size={15} />
+              <LayoutGrid className="w-4 h-4" strokeWidth={1.5} />
             </button>
             <button
               onClick={() => setViewMode("list")}
-              className={`p-1.5 rounded-lg text-xs transition-all ${
-                viewMode === "list" ? "bg-[#6E6BFF] text-white" : "text-[#8A90A6] hover:text-white"
+              aria-label="List view"
+              className={`h-8 w-8 flex items-center justify-center rounded-md transition-colors ${
+                viewMode === "list" ? "bg-raised text-ink" : "text-ink-muted hover:text-ink"
               }`}
             >
-              <List size={15} />
+              <List className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
         </div>
@@ -130,108 +127,137 @@ export const DocumentLibraryPage: React.FC<DocumentLibraryPageProps> = ({
 
       {/* Document Grid / List */}
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="h-44 rounded-2xl bg-[#12151F] border border-[#232838] animate-pulse p-6 space-y-4">
-              <div className="w-10 h-10 rounded-xl bg-slate-800" />
-              <div className="h-4 bg-slate-800 rounded w-3/4" />
-              <div className="h-3 bg-slate-800 rounded w-1/2" />
+            <div key={i} className="h-36 rounded-xl bg-surface border border-hairline p-5 space-y-3">
+              <Skeleton className="w-8 h-8" />
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
             </div>
           ))}
         </div>
       ) : filteredDocs.length === 0 ? (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="p-12 rounded-3xl bg-[#12151F]/80 border border-[#232838] text-center space-y-4 max-w-md mx-auto my-8"
-        >
-          <div className="w-16 h-16 rounded-3xl bg-[#6E6BFF]/10 text-[#6E6BFF] border border-[#6E6BFF]/20 flex items-center justify-center mx-auto">
-            <BookOpen size={32} />
+        <div className="p-12 rounded-xl bg-surface border border-hairline text-center space-y-4 max-w-md mx-auto my-8">
+          <div className="w-10 h-10 rounded-lg bg-raised border border-hairline text-ink-muted flex items-center justify-center mx-auto">
+            <BookOpen className="w-5 h-5" strokeWidth={1.5} />
           </div>
           <div className="space-y-1">
-            <h3 className="text-base font-bold text-white">No documents match your query</h3>
-            <p className="text-xs text-[#8A90A6]">Try adjusting your search terms or upload a new file.</p>
+            <h3 className="text-base font-medium text-ink">No matching documents</h3>
+            <p className="text-xs text-ink-muted">
+              Adjust your search filter or upload a new file to the workspace
+            </p>
           </div>
-          <button
-            onClick={onOpenUpload}
-            className="px-5 py-2.5 rounded-xl bg-[#6E6BFF] text-white text-xs font-bold shadow-lg hover:bg-[#5855FF] transition-all"
-          >
-            Upload Document
-          </button>
-        </motion.div>
-      ) : (
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="show"
-          className={
-            viewMode === "grid"
-              ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
-              : "space-y-3"
-          }
-        >
+          <Button size="sm" onClick={onOpenUpload}>
+            Upload document
+          </Button>
+        </div>
+      ) : viewMode === "grid" ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredDocs.map((doc) => {
             const isFav = favorites.includes(doc.id);
             return (
-              <motion.div
+              <div
                 key={doc.id}
-                variants={itemVariants}
-                whileHover={{ scale: 1.02, y: -2 }}
-                whileTap={{ scale: 0.98 }}
                 onClick={() => onSelectDoc(doc.id)}
-                className={`p-6 rounded-2xl bg-[#12151F]/90 backdrop-blur-xl border border-[#232838] hover:border-[#6E6BFF]/40 shadow-xl cursor-pointer relative group transition-all ${
-                  viewMode === "list" ? "flex items-center justify-between" : "space-y-4"
-                }`}
+                className="p-5 rounded-xl bg-surface border border-hairline hover:border-[var(--border-strong)] hover:bg-raised/30 shadow-[var(--shadow-card)] cursor-pointer flex flex-col justify-between gap-4 transition-[background-color,border-color] duration-150 ease-editorial"
               >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-[#6E6BFF]/10 text-[#6E6BFF] border border-[#6E6BFF]/20 flex items-center justify-center shrink-0">
-                      <FileText size={20} />
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-raised border border-hairline text-ink-secondary flex items-center justify-center shrink-0">
+                      <FileText className="w-4 h-4" strokeWidth={1.5} />
                     </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-white truncate max-w-[200px]" title={doc.display_name}>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-medium text-ink truncate" title={doc.display_name}>
                         {doc.display_name}
                       </h3>
-                      <p className="text-[11px] text-[#8A90A6] uppercase font-mono">
-                        {doc.file_type} • {(doc.size_bytes / 1024).toFixed(0)} KB
+                      <p className="text-xs text-ink-muted font-mono tabular-nums">
+                        {doc.file_type.toUpperCase()} · {(doc.size_bytes / 1024).toFixed(0)} KB
                       </p>
                     </div>
                   </div>
 
                   <button
                     onClick={(e) => toggleFavorite(doc.id, e)}
-                    className={`p-1.5 rounded-lg transition-colors ${
-                      isFav ? "text-amber-400" : "text-[#5A6078] hover:text-white"
+                    aria-label={isFav ? "Remove bookmark" : "Bookmark document"}
+                    className={`p-1.5 rounded-lg transition-colors shrink-0 ${
+                      isFav ? "text-[var(--warning)]" : "text-ink-muted hover:text-ink"
                     }`}
                   >
-                    <Star size={16} fill={isFav ? "currentColor" : "none"} />
+                    <Star className="w-4 h-4" strokeWidth={1.5} fill={isFav ? "currentColor" : "none"} />
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-[#232838]/60">
-                  <span className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full border ${
-                    doc.status === "Ready"
-                      ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                      : "bg-amber-500/10 text-amber-400 border-amber-500/30"
-                  }`}>
+                <div className="flex items-center justify-between pt-3 border-t border-hairline">
+                  <Badge variant={doc.status === "Ready" ? "emerald" : doc.status === "Failed" ? "rose" : "amber"}>
                     {doc.status}
-                  </span>
+                  </Badge>
 
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       onDeleteDoc(doc.id);
                     }}
-                    className="p-1.5 text-[#5A6078] hover:text-red-400 hover:bg-white/5 rounded-lg transition-colors"
-                    title="Purge Document"
+                    aria-label="Delete document"
+                    className="p-1.5 text-ink-muted hover:text-[var(--danger)] hover:bg-[var(--danger-soft)] rounded-lg transition-colors"
+                    title="Delete document"
                   >
-                    <Trash2 size={14} />
+                    <Trash2 className="w-4 h-4" strokeWidth={1.5} />
                   </button>
                 </div>
-              </motion.div>
+              </div>
             );
           })}
-        </motion.div>
+        </div>
+      ) : (
+        <div className="bg-surface border border-hairline rounded-xl overflow-hidden divide-y divide-hairline">
+          {filteredDocs.map((doc) => {
+            const isFav = favorites.includes(doc.id);
+            return (
+              <div
+                key={doc.id}
+                onClick={() => onSelectDoc(doc.id)}
+                className="px-4 py-3 flex items-center justify-between gap-4 hover:bg-raised/40 cursor-pointer transition-colors duration-150"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-8 h-8 rounded-lg bg-raised border border-hairline text-ink-secondary flex items-center justify-center shrink-0">
+                    <FileText className="w-4 h-4" strokeWidth={1.5} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium text-ink truncate">{doc.display_name}</div>
+                    <div className="text-xs text-ink-muted font-mono tabular-nums">
+                      {doc.file_type.toUpperCase()} · {(doc.size_bytes / 1024).toFixed(0)} KB · {doc.page_count || 1} pages
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 shrink-0">
+                  <Badge variant={doc.status === "Ready" ? "emerald" : doc.status === "Failed" ? "rose" : "amber"}>
+                    {doc.status}
+                  </Badge>
+                  <button
+                    onClick={(e) => toggleFavorite(doc.id, e)}
+                    aria-label={isFav ? "Remove bookmark" : "Bookmark document"}
+                    className={`p-1.5 rounded-lg transition-colors ${
+                      isFav ? "text-[var(--warning)]" : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    <Star className="w-4 h-4" strokeWidth={1.5} fill={isFav ? "currentColor" : "none"} />
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteDoc(doc.id);
+                    }}
+                    aria-label="Delete document"
+                    className="p-1.5 text-ink-muted hover:text-[var(--danger)] hover:bg-[var(--danger-soft)] rounded-lg transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
     </motion.div>
   );
