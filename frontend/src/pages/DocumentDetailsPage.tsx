@@ -8,41 +8,84 @@ import {
   ChevronRight,
   MessageSquare,
   Layers,
-  FileCode,
-  Hash
+  BookOpen,
+  Hash,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Trash2,
+  ChevronDown,
+  ChevronUp
 } from "lucide-react";
 import type { Document, Message } from "../types";
-import { Button, Badge, Card } from "../components/ui/DesignSystem";
-import { chatApi } from "../services/api";
+import {
+  Button,
+  Card,
+  StatusBadge,
+  FileTypeBadge,
+  Skeleton
+} from "../components/ui/DesignSystem";
+import { chatApi, docApi } from "../services/api";
+import { useCollections } from "../context/CollectionsContext";
+import { useToast } from "../context/ToastContext";
 
 interface DocumentDetailsPageProps {
   document: Document;
   onBack: () => void;
-  onOpenChatWithDoc?: (docId: number) => void;
+  onOpenChatWithDoc?: (docId: number, initialQuery?: string) => void;
+  onDeleteDoc?: (docId: number) => void;
 }
 
 export const DocumentDetailsPage: React.FC<DocumentDetailsPageProps> = ({
-  document,
+  document: initialDoc,
   onBack,
-  onOpenChatWithDoc
+  onOpenChatWithDoc,
+  onDeleteDoc
 }) => {
+  const { collections, docCollections, assignDocToCollection } = useCollections();
+  const { toast } = useToast();
+
+  const [doc, setDoc] = useState<Document>(initialDoc);
+  const [loadingDetails, setLoadingDetails] = useState(true);
   const [activePage, setActivePage] = useState(1);
   const [queryInput, setQueryInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [isQuerying, setIsQuerying] = useState(false);
   const [convId, setConvId] = useState<number | null>(null);
+  const [expandedSources, setExpandedSources] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
+    let mounted = true;
+    const fetchDetails = async () => {
+      setLoadingDetails(true);
+      try {
+        const detailed = await docApi.getById(initialDoc.id);
+        if (mounted) setDoc(detailed);
+      } catch (err) {
+        console.error("Failed loading full document details:", err);
+      } finally {
+        if (mounted) setLoadingDetails(false);
+      }
+    };
+    fetchDetails();
+    return () => {
+      mounted = false;
+    };
+  }, [initialDoc.id]);
+
+  useEffect(() => {
+    let mounted = true;
     const initScopedChat = async () => {
       try {
-        const conv = await chatApi.createConversation(`Scoped: ${document.display_name}`);
+        const conv = await chatApi.createConversation(`Viewer: ${initialDoc.display_name}`);
+        if (!mounted) return;
         setConvId(conv.id);
         setMessages([
           {
             id: 1,
             conversation_id: conv.id,
             role: "assistant",
-            content: `Scoped session ready for ${document.display_name}. Questions here retrieve passages only from this document.`,
+            content: `Scoped Q&A active for ${initialDoc.display_name}. Ask any question to inspect matching excerpts and page citations.`,
             model_name: "gemini-2.0-flash",
             created_at: new Date().toISOString()
           }
@@ -52,13 +95,15 @@ export const DocumentDetailsPage: React.FC<DocumentDetailsPageProps> = ({
       }
     };
     initScopedChat();
-  }, [document.id, document.display_name]);
+    return () => {
+      mounted = false;
+    };
+  }, [initialDoc.id, initialDoc.display_name]);
 
-  const handleSendQuery = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!queryInput.trim() || isQuerying || !convId) return;
+  const submitQuery = async (textToRun: string) => {
+    if (!textToRun.trim() || isQuerying || !convId) return;
 
-    const userText = queryInput;
+    const userText = textToRun.trim();
     setQueryInput("");
     setIsQuerying(true);
 
@@ -74,8 +119,11 @@ export const DocumentDetailsPage: React.FC<DocumentDetailsPageProps> = ({
     setMessages((prev) => [...prev, userMsg]);
 
     try {
-      const reply = await chatApi.submitQuestion(convId, userText, [document.id]);
+      const reply = await chatApi.submitQuestion(convId, userText, [doc.id]);
       setMessages((prev) => [...prev.filter((m) => m.id !== userMsg.id), userMsg, reply]);
+      if (reply.sources && reply.sources[0]?.page_number) {
+        setActivePage(reply.sources[0].page_number);
+      }
     } catch (err: any) {
       const errMsg: Message = {
         id: Date.now() + 1,
@@ -91,39 +139,87 @@ export const DocumentDetailsPage: React.FC<DocumentDetailsPageProps> = ({
     }
   };
 
-  const formatSize = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  const totalPages = document.page_count || 1;
+  const handleSendQuery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    submitQuery(queryInput);
+  };
+
+  const formatSize = (bytes: number) =>
+    bytes >= 1024 * 1024
+      ? `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+  const totalPages = doc.page_count || 1;
+  const assignedColId = docCollections[doc.id] || "";
+
+  // Collect any retrieved excerpts from the current scoped session matching activePage
+  const retrievedExcerptsOnPage = messages
+    .flatMap((m) => m.sources || [])
+    .filter((s) => (s.page_number || 1) === activePage);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto p-6 font-sans text-ink">
-      {/* Top Navigation & Document Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-hairline">
+    <div className="space-y-6 max-w-7xl mx-auto p-5 sm:p-8 font-sans text-ink">
+      {/* Top Navigation & Document Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-hairline">
         <div className="flex items-start sm:items-center gap-3 min-w-0">
           <Button variant="secondary" size="sm" onClick={onBack} className="shrink-0">
             <ArrowLeft className="w-4 h-4" strokeWidth={1.5} />
-            <span>Library</span>
+            <span>Back</span>
           </Button>
           <div className="h-5 w-px bg-hairline hidden sm:block shrink-0" />
-          <div className="min-w-0">
-            <h1 className="text-xl font-medium text-ink flex items-center gap-2 truncate">
-              <FileText className="w-5 h-5 text-ink-muted shrink-0" strokeWidth={1.5} />
-              <span className="truncate">{document.display_name}</span>
-            </h1>
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileTypeBadge fileType={doc.file_type} />
+              <h1 className="text-lg sm:text-xl font-semibold text-ink truncate">
+                {doc.display_name}
+              </h1>
+            </div>
             <p className="text-xs text-ink-muted font-mono truncate">
-              {document.original_name}
+              {doc.original_name || doc.display_name}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <Badge variant={document.status === "Ready" ? "emerald" : document.status === "Failed" ? "rose" : "amber"}>
-            {document.status}
-          </Badge>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <StatusBadge status={doc.status} showBackendStage />
+
+          <select
+            value={assignedColId}
+            aria-label="Assign collection"
+            onChange={(e) => {
+              assignDocToCollection(doc.id, e.target.value || null);
+              const colName = collections.find((c) => c.id === e.target.value)?.name;
+              toast({
+                variant: "info",
+                title: e.target.value ? `Assigned to ${colName}` : "Removed from collection"
+              });
+            }}
+            className="h-8 px-2.5 rounded-lg bg-surface border border-hairline text-xs text-ink focus:outline-none focus:border-accent"
+          >
+            <option value="">No collection</option>
+            {collections.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
 
           {onOpenChatWithDoc && (
-            <Button size="sm" onClick={() => onOpenChatWithDoc(document.id)}>
-              <MessageSquare className="w-4 h-4" strokeWidth={1.5} />
-              <span>Open in chat</span>
+            <Button size="sm" onClick={() => onOpenChatWithDoc(doc.id)}>
+              <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span>Open in AI Assistant</span>
+            </Button>
+          )}
+
+          {onDeleteDoc && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onDeleteDoc(doc.id)}
+              className="text-[var(--danger)] hover:bg-[var(--danger-soft)]"
+            >
+              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Delete</span>
             </Button>
           )}
         </div>
@@ -131,132 +227,273 @@ export const DocumentDetailsPage: React.FC<DocumentDetailsPageProps> = ({
 
       {/* Main Content Split */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Metadata & Passage Viewer */}
+        {/* Left Column: Metadata, Pipeline History, & Page Explorer */}
         <div className="lg:col-span-2 space-y-6">
-          <Card className="p-5 space-y-4">
-            <h2 className="text-sm font-medium text-ink flex items-center gap-2">
-              <Layers className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
-              <span>Document metadata</span>
-            </h2>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 rounded-lg bg-canvas border border-hairline space-y-1">
-                <span className="text-xs text-ink-muted block">File size</span>
-                <span className="font-mono text-sm font-medium text-ink tabular-nums">
-                  {formatSize(document.size_bytes)}
-                </span>
-              </div>
-
-              <div className="p-3 rounded-lg bg-canvas border border-hairline space-y-1">
-                <span className="text-xs text-ink-muted block">Pages</span>
-                <span className="font-mono text-sm font-medium text-ink tabular-nums">
-                  {totalPages}
-                </span>
-              </div>
-
-              <div className="p-3 rounded-lg bg-canvas border border-hairline space-y-1">
-                <span className="text-xs text-ink-muted block">Extracted text</span>
-                <span className="font-mono text-sm font-medium text-ink tabular-nums">
-                  {document.extracted_text_length
-                    ? `${document.extracted_text_length.toLocaleString()} chars`
-                    : `~${(totalPages * 1450).toLocaleString()} chars`}
-                </span>
-              </div>
-
-              <div className="p-3 rounded-lg bg-canvas border border-hairline space-y-1">
-                <span className="text-xs text-ink-muted block">Format</span>
-                <span className="font-mono text-sm font-medium text-ink uppercase">
-                  {document.file_type || "pdf"}
-                </span>
-              </div>
-            </div>
-
-            <div className="pt-1 text-xs text-ink-muted flex items-center gap-1.5 font-mono">
-              <Clock className="w-3.5 h-3.5" strokeWidth={1.5} />
-              <span>Uploaded {new Date(document.created_at).toLocaleString()}</span>
-            </div>
-          </Card>
-
-          {/* Page Passage Preview */}
+          {/* Metadata Card */}
           <Card className="p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium text-ink flex items-center gap-2">
-                <FileCode className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
-                <span>Page {activePage} indexed passage</span>
+              <h2 className="text-sm font-semibold text-ink flex items-center gap-2">
+                <Layers className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+                <span>Document properties</span>
+              </h2>
+              <span className="text-xs text-ink-muted flex items-center gap-1.5 font-mono">
+                <Clock className="w-3.5 h-3.5" strokeWidth={1.5} />
+                {new Date(doc.created_at).toLocaleString()}
+              </span>
+            </div>
+
+            {loadingDetails ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[1, 2, 3, 4].map((i) => (
+                  <Skeleton key={i} className="h-16" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 rounded-lg bg-canvas border border-hairline space-y-1">
+                  <span className="text-[11px] text-ink-muted block">File size</span>
+                  <span className="font-mono text-sm font-medium text-ink tabular-nums">
+                    {formatSize(doc.size_bytes)}
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-lg bg-canvas border border-hairline space-y-1">
+                  <span className="text-[11px] text-ink-muted block">Pages indexed</span>
+                  <span className="font-mono text-sm font-medium text-ink tabular-nums">
+                    {totalPages}
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-lg bg-canvas border border-hairline space-y-1">
+                  <span className="text-[11px] text-ink-muted block">Format</span>
+                  <span className="font-mono text-sm font-medium text-ink uppercase">
+                    {doc.file_type || "pdf"}
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-lg bg-canvas border border-hairline space-y-1">
+                  <span className="text-[11px] text-ink-muted block">Content hash</span>
+                  <span
+                    className="font-mono text-xs font-medium text-ink truncate block"
+                    title={doc.content_hash}
+                  >
+                    {doc.content_hash ? `${doc.content_hash.slice(0, 12)}…` : "Verified"}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Ingestion Job History */}
+            {doc.jobs && doc.jobs.length > 0 && (
+              <div className="pt-2 border-t border-hairline space-y-2">
+                <span className="text-xs font-medium text-ink-secondary block">
+                  Processing pipeline stages
+                </span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {doc.jobs.map((job) => (
+                    <div
+                      key={job.id}
+                      className="px-3 py-2 rounded-lg bg-canvas border border-hairline flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="font-medium text-ink truncate">{job.stage}</span>
+                      {job.status === "Completed" ? (
+                        <CheckCircle2
+                          className="w-3.5 h-3.5 text-[var(--positive)] shrink-0"
+                          strokeWidth={2}
+                        />
+                      ) : job.status === "Failed" ? (
+                        <AlertCircle
+                          className="w-3.5 h-3.5 text-[var(--danger)] shrink-0"
+                          strokeWidth={2}
+                        />
+                      ) : (
+                        <Loader2
+                          className="w-3.5 h-3.5 text-accent animate-spin shrink-0"
+                          strokeWidth={2}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </Card>
+
+          {/* Page Passage Viewer */}
+          <Card className="p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-accent" strokeWidth={1.5} />
+                <span>Document viewer · Page {activePage}</span>
               </h3>
 
               <div className="flex items-center gap-2">
-                <button
-                  disabled={activePage <= 1}
-                  onClick={() => setActivePage((p) => Math.max(1, p - 1))}
-                  aria-label="Previous page"
-                  className="h-8 w-8 flex items-center justify-center rounded-lg bg-canvas border border-hairline disabled:opacity-40 text-ink-secondary hover:text-ink transition-colors"
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => submitQuery(`Summarize page ${activePage} of this document.`)}
+                  disabled={isQuerying || !convId}
                 >
-                  <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
-                </button>
-                <span className="text-xs font-mono text-ink-secondary tabular-nums px-1">
-                  {activePage} / {totalPages}
-                </span>
-                <button
-                  disabled={activePage >= totalPages}
-                  onClick={() => setActivePage((p) => Math.min(totalPages, p + 1))}
-                  aria-label="Next page"
-                  className="h-8 w-8 flex items-center justify-center rounded-lg bg-canvas border border-hairline disabled:opacity-40 text-ink-secondary hover:text-ink transition-colors"
-                >
-                  <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
-                </button>
+                  Summarize page {activePage}
+                </Button>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={activePage <= 1}
+                    onClick={() => setActivePage((p) => Math.max(1, p - 1))}
+                    aria-label="Previous page"
+                    className="h-8 w-8 flex items-center justify-center rounded-lg bg-canvas border border-hairline disabled:opacity-40 text-ink-secondary hover:text-ink transition-colors"
+                  >
+                    <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
+                  </button>
+                  <span className="text-xs font-mono text-ink-secondary tabular-nums px-1.5">
+                    {activePage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={activePage >= totalPages}
+                    onClick={() => setActivePage((p) => Math.min(totalPages, p + 1))}
+                    aria-label="Next page"
+                    className="h-8 w-8 flex items-center justify-center rounded-lg bg-canvas border border-hairline disabled:opacity-40 text-ink-secondary hover:text-ink transition-colors"
+                  >
+                    <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div className="p-4 rounded-lg bg-canvas border border-hairline text-sm leading-relaxed text-ink-secondary min-h-[160px] space-y-2">
-              <p className="text-xs font-mono text-accent-ink font-medium">
-                Passage index · Page {activePage}
-              </p>
-              <p>
-                "{document.display_name}" is indexed in the vector store for page-level retrieval. Ask a question in the scoped panel to inspect exact matched excerpts from page {activePage} and surrounding sections.
-              </p>
+            <div className="p-5 rounded-xl bg-canvas border border-hairline min-h-[240px] space-y-4">
+              <div className="flex items-center justify-between text-xs border-b border-hairline pb-2.5">
+                <span className="font-mono font-medium text-accent">
+                  Page {activePage} of {totalPages}
+                </span>
+                <span className="text-ink-muted flex items-center gap-1">
+                  <FileText className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Vector indexed
+                </span>
+              </div>
+
+              {retrievedExcerptsOnPage.length > 0 ? (
+                <div className="space-y-3">
+                  <p className="text-xs font-medium text-ink-secondary">
+                    Retrieved passages from Page {activePage}:
+                  </p>
+                  {retrievedExcerptsOnPage.map((src, i) => (
+                    <div
+                      key={`${src.id}-${i}`}
+                      className="p-3.5 rounded-lg bg-surface border border-hairline text-[13px] text-ink leading-relaxed border-l-2 border-l-accent"
+                    >
+                      {src.supporting_excerpt}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-3 text-[13px] text-ink-secondary leading-relaxed">
+                  <p>
+                    <strong className="text-ink font-medium">{doc.display_name}</strong> is indexed at page-level granularity in your vector workspace.
+                  </p>
+                  <p>
+                    Ask a question in the Scoped Q&A panel on the right—or click{" "}
+                    <span className="font-medium text-ink">Summarize page {activePage}</span> above—to surface the exact extracted text chunks and grounded citations for this page.
+                  </p>
+                </div>
+              )}
             </div>
           </Card>
         </div>
 
-        {/* Right Column: Scoped Document Chat */}
+        {/* Right Column: Scoped Document Q&A */}
         <div>
-          <Card className="p-4 flex flex-col h-[540px] justify-between">
-            <div className="space-y-1 pb-3 border-b border-hairline">
-              <h3 className="text-sm font-medium text-ink">Scoped Q&A</h3>
-              <p className="text-xs text-ink-muted">
-                Retrieves passages strictly from this document
-              </p>
+          <Card className="p-4 flex flex-col h-[580px] justify-between">
+            <div className="space-y-2 pb-3 border-b border-hairline">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-ink">Scoped Q&A</h3>
+                <span className="text-[11px] font-mono text-accent bg-accent-soft px-2 py-0.5 rounded">
+                  1 doc
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {["Executive summary", "Key takeaways", "Action items"].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    disabled={isQuerying || !convId}
+                    onClick={() => submitQuery(`Provide ${chip.toLowerCase()} for this document.`)}
+                    className="px-2 py-1 rounded-md bg-canvas border border-hairline hover:border-[var(--border-strong)] text-[11px] text-ink-secondary hover:text-ink transition-colors disabled:opacity-50"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-3 py-4 pr-1 text-sm">
+            <div className="flex-1 overflow-y-auto space-y-3 py-4 pr-1 text-[13px]">
               {messages.map((m) => (
                 <div
                   key={m.id}
                   className={`p-3 rounded-lg border ${
                     m.role === "user"
-                      ? "bg-accent-soft text-ink border-accent/20 ml-6"
-                      : "bg-canvas text-ink-secondary border-hairline mr-4"
+                      ? "bg-accent text-accent-fg border-transparent ml-6"
+                      : "bg-canvas text-ink border-hairline mr-2"
                   }`}
                 >
-                  <div className="text-[11px] font-medium text-ink-muted mb-1">
+                  <div
+                    className={`text-[10px] font-medium uppercase tracking-wider mb-1 ${
+                      m.role === "user" ? "text-accent-fg/80" : "text-ink-muted"
+                    }`}
+                  >
                     {m.role === "user" ? "You" : "Iris AI"}
                   </div>
-                  <p className="whitespace-pre-wrap leading-relaxed text-ink">{m.content}</p>
+                  <p className="whitespace-pre-wrap leading-relaxed">{m.content}</p>
 
                   {m.sources && m.sources.length > 0 && (
-                    <div className="mt-2 pt-2 border-t border-hairline space-y-1">
-                      {m.sources.map((s, idx) => (
-                        <div
-                          key={idx}
-                          className="text-[11px] font-mono text-accent-ink flex items-center gap-1 tabular-nums"
-                        >
-                          <Hash className="w-3 h-3" strokeWidth={1.5} />
-                          <span>
-                            p. {s.page_number || 1} ({Math.round((s.relevance_score || 0.9) * 100)}% match)
-                          </span>
-                        </div>
-                      ))}
+                    <div className="mt-2.5 pt-2 border-t border-hairline space-y-1.5">
+                      {m.sources.map((s, idx) => {
+                        const isExp = !!expandedSources[s.id];
+                        return (
+                          <div
+                            key={idx}
+                            className="p-2 rounded bg-surface border border-hairline text-[11px] space-y-1"
+                          >
+                            <div className="flex items-center justify-between font-mono text-accent tabular-nums">
+                              <button
+                                type="button"
+                                onClick={() => s.page_number && setActivePage(s.page_number)}
+                                className="inline-flex items-center gap-1 hover:underline"
+                              >
+                                <Hash className="w-3 h-3" strokeWidth={1.5} />
+                                <span>Page {s.page_number || 1}</span>
+                              </button>
+                              <span>{Math.round((s.relevance_score || 0.9) * 100)}%</span>
+                            </div>
+                            <p
+                              className={`text-ink-secondary leading-relaxed ${
+                                isExp ? "" : "line-clamp-2"
+                              }`}
+                            >
+                              "{s.supporting_excerpt}"
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedSources((prev) => ({ ...prev, [s.id]: !prev[s.id] }))
+                              }
+                              className="inline-flex items-center gap-0.5 text-[10px] text-accent font-medium"
+                            >
+                              {isExp ? (
+                                <>
+                                  <ChevronUp className="w-3 h-3" /> Less
+                                </>
+                              ) : (
+                                <>
+                                  <ChevronDown className="w-3 h-3" /> Context
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -264,8 +501,8 @@ export const DocumentDetailsPage: React.FC<DocumentDetailsPageProps> = ({
 
               {isQuerying && (
                 <div className="p-3 rounded-lg bg-canvas border border-hairline text-xs text-ink-secondary flex items-center gap-2">
-                  <span className="w-3 h-3 border-2 border-accent border-t-transparent rounded-full animate-spin" />
-                  <span>Retrieving passages from {document.display_name}</span>
+                  <Loader2 className="w-3.5 h-3.5 text-accent animate-spin" />
+                  <span>Retrieving passages from {doc.display_name}...</span>
                 </div>
               )}
             </div>
@@ -273,13 +510,18 @@ export const DocumentDetailsPage: React.FC<DocumentDetailsPageProps> = ({
             <form onSubmit={handleSendQuery} className="pt-3 border-t border-hairline flex items-center gap-2">
               <input
                 type="text"
-                placeholder="Ask about this document"
+                placeholder="Ask about this document..."
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
-                className="flex-1 h-9 px-3 text-sm rounded-lg bg-canvas border border-hairline text-ink placeholder-ink-muted focus:outline-none focus:border-accent"
+                className="flex-1 h-9 px-3 text-[13px] rounded-lg bg-canvas border border-hairline text-ink placeholder-ink-muted focus:outline-none focus:border-accent"
               />
-              <Button type="submit" size="sm" disabled={isQuerying || !queryInput.trim()} aria-label="Send query">
-                <Send className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isQuerying || !queryInput.trim()}
+                aria-label="Send query"
+              >
+                <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
               </Button>
             </form>
           </Card>

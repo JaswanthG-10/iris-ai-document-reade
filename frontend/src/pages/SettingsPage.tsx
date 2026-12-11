@@ -13,10 +13,14 @@ import {
   Moon
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
-import { Button } from "../components/ui/DesignSystem";
+import { useToast } from "../context/ToastContext";
+import { docApi, chatApi } from "../services/api";
+import { Button, Card } from "../components/ui/DesignSystem";
+import { ConfirmModal } from "../components/ui/ConfirmModal";
 
 export const SettingsPage: React.FC = () => {
   const { theme, setTheme } = useTheme();
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<
     "ai" | "documents" | "appearance" | "chat" | "notifications" | "privacy"
   >("ai");
@@ -47,6 +51,37 @@ export const SettingsPage: React.FC = () => {
   const [uploadAlerts, setUploadAlerts] = useState(true);
   const [processingAlerts, setProcessingAlerts] = useState(true);
 
+  // Privacy actions
+  const [exporting, setExporting] = useState(false);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [clearingThreads, setClearingThreads] = useState(false);
+
+  useEffect(() => {
+    const savedPrefs = localStorage.getItem("iris_settings");
+    if (savedPrefs) {
+      try {
+        const parsed = JSON.parse(savedPrefs);
+        if (parsed.aiModel) setAiModel(parsed.aiModel);
+        if (parsed.responseLength) setResponseLength(parsed.responseLength);
+        if (parsed.creativityLevel) setCreativityLevel(parsed.creativityLevel);
+        if (typeof parsed.streaming === "boolean") setStreaming(parsed.streaming);
+        if (parsed.defaultSummaryStyle) setDefaultSummaryStyle(parsed.defaultSummaryStyle);
+        if (typeof parsed.ocrEnabled === "boolean") setOcrEnabled(parsed.ocrEnabled);
+        if (typeof parsed.autoProcessing === "boolean") setAutoProcessing(parsed.autoProcessing);
+        if (typeof parsed.autoSummarize === "boolean") setAutoSummarize(parsed.autoSummarize);
+        if (parsed.fontSize) setFontSize(parsed.fontSize);
+        if (typeof parsed.animationsToggle === "boolean") setAnimationsToggle(parsed.animationsToggle);
+        if (typeof parsed.autoScroll === "boolean") setAutoScroll(parsed.autoScroll);
+        if (typeof parsed.markdownRendering === "boolean") setMarkdownRendering(parsed.markdownRendering);
+        if (typeof parsed.showCitations === "boolean") setShowCitations(parsed.showCitations);
+        if (typeof parsed.uploadAlerts === "boolean") setUploadAlerts(parsed.uploadAlerts);
+        if (typeof parsed.processingAlerts === "boolean") setProcessingAlerts(parsed.processingAlerts);
+      } catch {
+        // Ignore malformed saved settings
+      }
+    }
+  }, []);
+
   useEffect(() => {
     const sizeMap: Record<string, string> = {
       Small: "14px",
@@ -57,15 +92,82 @@ export const SettingsPage: React.FC = () => {
   }, [fontSize]);
 
   const handleSave = () => {
+    localStorage.setItem(
+      "iris_settings",
+      JSON.stringify({
+        aiModel,
+        responseLength,
+        creativityLevel,
+        streaming,
+        defaultSummaryStyle,
+        ocrEnabled,
+        autoProcessing,
+        autoSummarize,
+        fontSize,
+        animationsToggle,
+        autoScroll,
+        markdownRendering,
+        showCitations,
+        uploadAlerts,
+        processingAlerts
+      })
+    );
     setSaved(true);
+    toast({ variant: "success", title: "Settings saved" });
     setTimeout(() => setSaved(false), 2000);
+  };
+
+  const handleExportWorkspace = async () => {
+    setExporting(true);
+    try {
+      const [docs, convs] = await Promise.all([docApi.list(), chatApi.listConversations()]);
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        documents: docs,
+        conversations: convs
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `iris-workspace-export-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast({ variant: "success", title: "Workspace exported", description: `${docs.length} documents, ${convs.length} conversations` });
+    } catch (err: any) {
+      toast({ variant: "error", title: "Export failed", description: err?.message || "Try again later." });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleClearConversations = async () => {
+    setClearingThreads(true);
+    try {
+      const convs = await chatApi.listConversations();
+      await Promise.all(convs.map((c) => chatApi.deleteConversation(c.id)));
+      toast({
+        variant: "info",
+        title: "Conversation history cleared",
+        description: `Removed ${convs.length} conversation threads.`
+      });
+      setClearConfirmOpen(false);
+    } catch (err: any) {
+      toast({
+        variant: "error",
+        title: "Failed to clear threads",
+        description: err?.message || "Please try again."
+      });
+    } finally {
+      setClearingThreads(false);
+    }
   };
 
   const tabs = [
     { id: "ai", label: "Model & synthesis", icon: Bot },
     { id: "documents", label: "Document ingestion", icon: FileText },
     { id: "appearance", label: "Appearance", icon: Palette },
-    { id: "chat", label: "Chat console", icon: MessageSquare },
+    { id: "chat", label: "AI Assistant", icon: MessageSquare },
     { id: "notifications", label: "Notifications", icon: Bell },
     { id: "privacy", label: "Privacy & data", icon: ShieldCheck }
   ] as const;
@@ -78,8 +180,8 @@ export const SettingsPage: React.FC = () => {
   }> = ({ title, description, checked, onChange }) => (
     <label className="flex items-center justify-between gap-4 p-3.5 rounded-lg bg-canvas border border-hairline cursor-pointer hover:border-[var(--border-strong)] transition-colors">
       <div>
-        <p className="text-sm font-medium text-ink">{title}</p>
-        <p className="text-xs text-ink-muted">{description}</p>
+        <p className="text-[13px] font-medium text-ink">{title}</p>
+        <p className="text-xs text-ink-muted mt-0.5">{description}</p>
       </div>
       <input
         type="checkbox"
@@ -91,15 +193,15 @@ export const SettingsPage: React.FC = () => {
   );
 
   return (
-    <div className="max-w-5xl mx-auto p-6 font-sans text-ink space-y-6">
+    <div className="max-w-5xl mx-auto p-5 sm:p-8 font-sans text-ink space-y-6">
       {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-hairline">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-hairline">
         <div className="space-y-1">
-          <h1 className="text-2xl sm:text-3xl font-medium text-ink tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight">
             Settings
           </h1>
-          <p className="text-sm text-ink-secondary">
-            Configure model defaults, ingestion behavior, appearance, and workspace data
+          <p className="text-[13px] text-ink-secondary">
+            Configure model defaults, ingestion behavior, appearance, and workspace data.
           </p>
         </div>
 
@@ -112,7 +214,7 @@ export const SettingsPage: React.FC = () => {
       {/* Main Settings Layout */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         {/* Settings Navigation */}
-        <div className="space-y-1 bg-surface border border-hairline rounded-xl p-2 h-fit">
+        <Card className="p-2 space-y-0.5 h-fit">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -120,29 +222,30 @@ export const SettingsPage: React.FC = () => {
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`w-full h-9 flex items-center gap-2.5 px-3 rounded-lg text-sm transition-colors duration-150 ${
+                className={`w-full h-9 flex items-center gap-2.5 px-3 rounded-lg text-[13px] transition-colors duration-150 ${
                   isActive
-                    ? "bg-raised text-ink font-medium border border-hairline"
-                    : "text-ink-secondary hover:text-ink hover:bg-raised/50 border border-transparent"
+                    ? "bg-accent-soft text-accent font-medium"
+                    : "text-ink-secondary hover:text-ink hover:bg-raised"
                 }`}
               >
                 <Icon
-                  className={`w-4 h-4 shrink-0 ${isActive ? "text-accent-ink" : "text-ink-muted"}`}
+                  className={`w-4 h-4 shrink-0 ${isActive ? "text-accent" : "text-ink-muted"}`}
                   strokeWidth={1.5}
                 />
                 <span className="truncate">{tab.label}</span>
               </button>
             );
           })}
-        </div>
+        </Card>
 
         {/* Tab Content Panel */}
-        <div className="md:col-span-3 bg-surface border border-hairline rounded-xl p-6 space-y-6">
+        <Card className="md:col-span-3 p-6 space-y-6">
           {activeTab === "ai" && (
             <div className="space-y-5">
               <div>
-                <h2 className="text-base font-medium text-ink">Model and synthesis</h2>
+                <h2 className="text-sm font-semibold text-ink">Model and synthesis</h2>
                 <p className="text-xs text-ink-muted mt-0.5">
                   Select default language model and response behavior
                 </p>
@@ -154,7 +257,7 @@ export const SettingsPage: React.FC = () => {
                   <select
                     value={aiModel}
                     onChange={(e) => setAiModel(e.target.value)}
-                    className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-sm text-ink outline-none focus:border-accent"
+                    className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-[13px] text-ink outline-none focus:border-accent"
                   >
                     <option value="gemini-2.0-flash">Google Gemini 2.0 Flash</option>
                     <option value="gemini-2.0-pro">Google Gemini 2.0 Pro</option>
@@ -167,7 +270,7 @@ export const SettingsPage: React.FC = () => {
                     <select
                       value={responseLength}
                       onChange={(e) => setResponseLength(e.target.value)}
-                      className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-sm text-ink outline-none focus:border-accent"
+                      className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-[13px] text-ink outline-none focus:border-accent"
                     >
                       <option value="concise">Concise and direct</option>
                       <option value="balanced">Balanced overview</option>
@@ -180,7 +283,7 @@ export const SettingsPage: React.FC = () => {
                     <select
                       value={creativityLevel}
                       onChange={(e) => setCreativityLevel(e.target.value)}
-                      className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-sm text-ink outline-none focus:border-accent"
+                      className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-[13px] text-ink outline-none focus:border-accent"
                     >
                       <option value="precise">Strictly source-grounded</option>
                       <option value="balanced">Balanced synthesis</option>
@@ -193,7 +296,7 @@ export const SettingsPage: React.FC = () => {
                   <select
                     value={defaultSummaryStyle}
                     onChange={(e) => setDefaultSummaryStyle(e.target.value)}
-                    className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-sm text-ink outline-none focus:border-accent"
+                    className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-[13px] text-ink outline-none focus:border-accent"
                   >
                     <option value="Executive">Executive summary (overview and takeaways)</option>
                     <option value="Bullet">Structured bullet points</option>
@@ -203,8 +306,8 @@ export const SettingsPage: React.FC = () => {
                 </div>
 
                 <ToggleRow
-                  title="Stream responses"
-                  description="Display generated text progressively as tokens arrive"
+                  title="Progressive response presentation"
+                  description="Display staged retrieval steps while grounded synthesis runs"
                   checked={streaming}
                   onChange={setStreaming}
                 />
@@ -215,7 +318,7 @@ export const SettingsPage: React.FC = () => {
           {activeTab === "documents" && (
             <div className="space-y-5">
               <div>
-                <h2 className="text-base font-medium text-ink">Document ingestion</h2>
+                <h2 className="text-sm font-semibold text-ink">Document ingestion</h2>
                 <p className="text-xs text-ink-muted mt-0.5">
                   Configure text extraction, OCR, and automatic indexing defaults
                 </p>
@@ -224,7 +327,7 @@ export const SettingsPage: React.FC = () => {
               <div className="space-y-3">
                 <ToggleRow
                   title="Optical character recognition (OCR)"
-                  description="Extract text from scanned PDFs and image uploads"
+                  description="Extract text from scanned PDFs automatically during ingestion"
                   checked={ocrEnabled}
                   onChange={setOcrEnabled}
                 />
@@ -235,8 +338,8 @@ export const SettingsPage: React.FC = () => {
                   onChange={setAutoProcessing}
                 />
                 <ToggleRow
-                  title="Automatic summary generation"
-                  description="Prepare an overview summary when opening a newly ready file"
+                  title="Automatic summary readiness"
+                  description="Enable one-click executive summaries as soon as indexing finishes"
                   checked={autoSummarize}
                   onChange={setAutoSummarize}
                 />
@@ -247,7 +350,7 @@ export const SettingsPage: React.FC = () => {
           {activeTab === "appearance" && (
             <div className="space-y-5">
               <div>
-                <h2 className="text-base font-medium text-ink">Appearance</h2>
+                <h2 className="text-sm font-semibold text-ink">Appearance</h2>
                 <p className="text-xs text-ink-muted mt-0.5">
                   Choose color theme, base text scale, and interface motion
                 </p>
@@ -259,27 +362,27 @@ export const SettingsPage: React.FC = () => {
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
-                      onClick={() => setTheme("dark")}
-                      className={`p-3 rounded-lg border flex items-center gap-2.5 text-sm font-medium transition-colors ${
-                        theme === "dark"
-                          ? "bg-raised border-accent text-ink"
-                          : "bg-canvas border-hairline text-ink-secondary hover:text-ink"
-                      }`}
-                    >
-                      <Moon className="w-4 h-4" strokeWidth={1.5} />
-                      <span>Ink dark</span>
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => setTheme("light")}
-                      className={`p-3 rounded-lg border flex items-center gap-2.5 text-sm font-medium transition-colors ${
+                      className={`p-3 rounded-lg border flex items-center gap-2.5 text-[13px] font-medium transition-colors ${
                         theme === "light"
-                          ? "bg-raised border-accent text-ink"
+                          ? "bg-accent-soft border-accent text-accent"
                           : "bg-canvas border-hairline text-ink-secondary hover:text-ink"
                       }`}
                     >
                       <Sun className="w-4 h-4" strokeWidth={1.5} />
-                      <span>Paper light</span>
+                      <span>Editorial Light</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTheme("dark")}
+                      className={`p-3 rounded-lg border flex items-center gap-2.5 text-[13px] font-medium transition-colors ${
+                        theme === "dark"
+                          ? "bg-accent-soft border-accent text-accent"
+                          : "bg-canvas border-hairline text-ink-secondary hover:text-ink"
+                      }`}
+                    >
+                      <Moon className="w-4 h-4" strokeWidth={1.5} />
+                      <span>Slate Dark</span>
                     </button>
                   </div>
                 </div>
@@ -289,7 +392,7 @@ export const SettingsPage: React.FC = () => {
                   <select
                     value={fontSize}
                     onChange={(e) => setFontSize(e.target.value)}
-                    className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-sm text-ink outline-none focus:border-accent"
+                    className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-[13px] text-ink outline-none focus:border-accent"
                   >
                     <option value="Small">Small (14px)</option>
                     <option value="Medium">Default (15px)</option>
@@ -310,7 +413,7 @@ export const SettingsPage: React.FC = () => {
           {activeTab === "chat" && (
             <div className="space-y-5">
               <div>
-                <h2 className="text-base font-medium text-ink">Chat console</h2>
+                <h2 className="text-sm font-semibold text-ink">AI Assistant</h2>
                 <p className="text-xs text-ink-muted mt-0.5">
                   Manage inline citations, formatting, and scroll behavior
                 </p>
@@ -319,7 +422,7 @@ export const SettingsPage: React.FC = () => {
               <div className="space-y-3">
                 <ToggleRow
                   title="Inline citation tags"
-                  description="Show clickable [Doc-N] references inside answers"
+                  description="Show interactive [Doc-N] references inside answers"
                   checked={showCitations}
                   onChange={setShowCitations}
                 />
@@ -331,7 +434,7 @@ export const SettingsPage: React.FC = () => {
                 />
                 <ToggleRow
                   title="Structured report formatting"
-                  description="Render summary blocks and key takeaways in structured cards"
+                  description="Render summary blocks and key takeaways in structured report cards"
                   checked={markdownRendering}
                   onChange={setMarkdownRendering}
                 />
@@ -342,9 +445,9 @@ export const SettingsPage: React.FC = () => {
           {activeTab === "notifications" && (
             <div className="space-y-5">
               <div>
-                <h2 className="text-base font-medium text-ink">Notifications</h2>
+                <h2 className="text-sm font-semibold text-ink">Notifications</h2>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  Control indexing alerts and upload status notices
+                  Control indexing alerts and upload toast notices
                 </p>
               </div>
 
@@ -357,7 +460,7 @@ export const SettingsPage: React.FC = () => {
                 />
                 <ToggleRow
                   title="Extraction warnings"
-                  description="Surface alerts when a PDF contains image-only pages"
+                  description="Surface alerts when an upload encounters parsing errors"
                   checked={processingAlerts}
                   onChange={setProcessingAlerts}
                 />
@@ -368,7 +471,7 @@ export const SettingsPage: React.FC = () => {
           {activeTab === "privacy" && (
             <div className="space-y-5">
               <div>
-                <h2 className="text-base font-medium text-ink">Privacy and data</h2>
+                <h2 className="text-sm font-semibold text-ink">Privacy and data</h2>
                 <p className="text-xs text-ink-muted mt-0.5">
                   Export workspace records or clear conversation history
                 </p>
@@ -377,15 +480,16 @@ export const SettingsPage: React.FC = () => {
               <div className="space-y-3">
                 <div className="p-4 rounded-lg bg-canvas border border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-medium text-ink">Export workspace data</p>
-                    <p className="text-xs text-ink-muted">
+                    <p className="text-[13px] font-medium text-ink">Export workspace data</p>
+                    <p className="text-xs text-ink-muted mt-0.5">
                       Download document metadata and conversation threads as JSON
                     </p>
                   </div>
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() => alert("Exporting workspace data JSON bundle.")}
+                    isLoading={exporting}
+                    onClick={handleExportWorkspace}
                   >
                     <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
                     <span>Export JSON</span>
@@ -394,15 +498,17 @@ export const SettingsPage: React.FC = () => {
 
                 <div className="p-4 rounded-lg bg-[var(--danger-soft)] border border-[var(--danger)]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-medium text-[var(--danger)]">Clear chat conversations</p>
-                    <p className="text-xs text-ink-secondary">
+                    <p className="text-[13px] font-medium text-[var(--danger)]">
+                      Clear conversation history
+                    </p>
+                    <p className="text-xs text-ink-secondary mt-0.5">
                       Remove past Q&A threads while keeping uploaded documents intact
                     </p>
                   </div>
                   <Button
                     variant="danger"
                     size="sm"
-                    onClick={() => alert("Chat threads cleared.")}
+                    onClick={() => setClearConfirmOpen(true)}
                   >
                     <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
                     <span>Clear threads</span>
@@ -411,8 +517,18 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
           )}
-        </div>
+        </Card>
       </div>
+
+      <ConfirmModal
+        isOpen={clearConfirmOpen}
+        title="Clear all conversations"
+        description="This permanently deletes every chat thread and message in your workspace. Your uploaded documents will remain untouched."
+        confirmLabel="Clear all threads"
+        isLoading={clearingThreads}
+        onConfirm={handleClearConversations}
+        onCancel={() => setClearConfirmOpen(false)}
+      />
     </div>
   );
 };

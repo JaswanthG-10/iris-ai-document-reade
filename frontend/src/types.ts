@@ -5,7 +5,7 @@ export interface User {
   created_at: string;
 }
 
-export type DocumentStatus = 
+export type DocumentStatus =
   | "Uploaded"
   | "Validating"
   | "Extracting"
@@ -75,9 +75,18 @@ export interface Conversation {
   pinned?: boolean;
 }
 
-export type NavigationTab = 
-  | "dashboard" 
-  | "library" 
-  | "chat" 
-  | "prompts" 
+export interface Collection {
+  id: string;
+  name: string;
+  description: string;
+  color: "blue" | "emerald" | "amber" | "slate";
+  createdAt: string;
+}
+
+export type NavigationTab =
+  | "dashboard"
+  | "library"
+  | "chat"
+  | "search"
+  | "collections"
   | "settings";

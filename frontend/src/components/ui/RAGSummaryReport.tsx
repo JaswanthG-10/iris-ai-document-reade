@@ -37,55 +37,61 @@ export const RAGSummaryReport: React.FC<RAGSummaryReportProps> = ({
   };
 
   return (
-    <div className="bg-surface border border-hairline rounded-xl p-5 space-y-5 text-ink font-sans">
+    <div className="bg-canvas border border-hairline rounded-lg p-4 space-y-4 text-ink font-sans">
       {/* Report Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-hairline">
-        <div className="space-y-1 min-w-0">
-          <div className="text-xs font-medium text-accent-ink">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-hairline">
+        <div className="space-y-0.5 min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-accent">
             {summaryData.summary_type || "Structured"} synthesis
           </div>
-          <h2 className="text-base font-medium text-ink tracking-tight truncate">
+          <h3 className="text-sm font-semibold text-ink tracking-tight truncate">
             {docTitle}
-          </h2>
+          </h3>
         </div>
 
-        <Button variant="secondary" size="sm" onClick={handleExport} className="shrink-0 self-start sm:self-auto">
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={handleExport}
+          className="shrink-0 self-start sm:self-auto"
+        >
           <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
-          <span>Export markdown</span>
+          <span>Export .md</span>
         </Button>
       </div>
 
       {/* Document Summary Body */}
-      <div className="p-4 rounded-lg bg-canvas border border-hairline space-y-2">
-        <h3 className="text-xs font-medium text-ink-secondary flex items-center gap-1.5">
+      <div className="p-3.5 rounded-lg bg-surface border border-hairline space-y-2">
+        <h4 className="text-xs font-medium text-ink-secondary flex items-center gap-1.5">
           <BookOpen className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.5} />
-          <span>Summary</span>
-        </h3>
-        <div className="text-sm text-ink leading-relaxed whitespace-pre-wrap break-words">
+          <span>Synthesis</span>
+        </h4>
+        <div className="text-[13px] text-ink leading-relaxed whitespace-pre-wrap break-words">
           {summaryData.summary}
         </div>
       </div>
 
       {/* Key Takeaways */}
       {summaryData.key_takeaways && summaryData.key_takeaways.length > 0 && (
-        <div className="space-y-2.5">
-          <h3 className="text-xs font-medium text-ink-secondary flex items-center gap-1.5">
+        <div className="space-y-2">
+          <h4 className="text-xs font-medium text-ink-secondary flex items-center gap-1.5">
             <Lightbulb className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.5} />
-            <span>Key takeaways</span>
-          </h3>
+            <span>Verification notes</span>
+          </h4>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {summaryData.key_takeaways.map((takeaway: string, idx: number) => (
               <div
                 key={idx}
-                className="p-3.5 rounded-lg bg-canvas border border-hairline space-y-2"
+                className="p-3 rounded-lg bg-surface border border-hairline space-y-1.5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono text-accent-ink font-medium tabular-nums">
-                    Takeaway {idx + 1}
+                  <span className="text-[11px] font-mono text-accent font-medium tabular-nums">
+                    Note {idx + 1}
                   </span>
                   {onPinFinding && (
                     <button
+                      type="button"
                       onClick={() => handlePin(`Takeaway ${idx + 1}`, takeaway, `[Doc-${idx}]`)}
                       className="text-ink-muted hover:text-ink transition-colors p-1 rounded"
                       title="Pin finding"

@@ -2,16 +2,15 @@ import React, { useEffect, useState } from "react";
 import { Check, FileText, Database, Search, Sparkles, Layers } from "lucide-react";
 
 interface AIProcessingIndicatorProps {
-  currentStepIndex?: number;
   label?: string;
 }
 
 const STEPS = [
-  { label: "Reading document index", icon: FileText },
-  { label: "Matching vector passages", icon: Database },
-  { label: "Ranking source excerpts", icon: Search },
+  { label: "Scanning document index", icon: FileText },
+  { label: "Retrieving vector passages", icon: Database },
+  { label: "Ranking relevant excerpts", icon: Search },
   { label: "Verifying page citations", icon: Layers },
-  { label: "Writing grounded response", icon: Sparkles }
+  { label: "Synthesizing grounded answer", icon: Sparkles }
 ];
 
 export const AIProcessingIndicator: React.FC<AIProcessingIndicatorProps> = ({ label }) => {
@@ -20,23 +19,23 @@ export const AIProcessingIndicator: React.FC<AIProcessingIndicatorProps> = ({ la
   useEffect(() => {
     const timer = setInterval(() => {
       setActiveStep((prev) => (prev < STEPS.length - 1 ? prev + 1 : prev));
-    }, 1100);
+    }, 950);
     return () => clearInterval(timer);
   }, []);
 
   const StepIcon = STEPS[activeStep].icon;
 
   return (
-    <div className="flex flex-col gap-3 p-4 rounded-xl bg-surface border border-hairline max-w-md">
+    <div className="flex flex-col gap-3 p-4 rounded-xl bg-surface border border-hairline shadow-[var(--shadow-card)] w-full max-w-md">
       <div className="flex items-center gap-3">
-        <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-raised border border-hairline text-accent-ink shrink-0">
-          <StepIcon className="w-4 h-4" strokeWidth={1.5} />
+        <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-accent-soft border border-accent/20 text-accent shrink-0">
+          <StepIcon className="w-4 h-4" strokeWidth={1.75} />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-medium text-ink-muted">
-            {label || "Processing query"}
+          <p className="text-[11px] font-medium text-ink-muted">
+            {label || "Processing request"}
           </p>
-          <p className="text-sm font-medium text-ink truncate">
+          <p className="text-[13px] font-medium text-ink truncate">
             {STEPS[activeStep].label}
           </p>
         </div>
@@ -67,11 +66,11 @@ export const AIProcessingIndicator: React.FC<AIProcessingIndicatorProps> = ({ la
       </div>
 
       <div className="flex items-center justify-between text-[11px] font-mono text-ink-muted tabular-nums">
-        <span>Step {activeStep + 1} of {STEPS.length}</span>
+        <span>Stage {activeStep + 1} of {STEPS.length}</span>
         {activeStep > 0 && (
-          <span className="inline-flex items-center gap-1 text-[var(--positive)]">
-            <Check className="w-3 h-3" strokeWidth={1.75} />
-            Retrieved
+          <span className="inline-flex items-center gap-1 text-[var(--positive)] font-medium">
+            <Check className="w-3 h-3" strokeWidth={2} />
+            Context matched
           </span>
         )}
       </div>

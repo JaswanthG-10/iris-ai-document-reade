@@ -12,8 +12,8 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<Theme>(() => {
-    const saved = localStorage.getItem("iris_theme") as Theme | null;
-    return saved === "light" || saved === "dark" ? saved : "dark";
+    const saved = localStorage.getItem("iris_theme_v2") as Theme | null;
+    return saved === "light" || saved === "dark" ? saved : "light";
   });
 
   useEffect(() => {
@@ -23,7 +23,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } else {
       root.classList.remove("dark");
     }
-    localStorage.setItem("iris_theme", theme);
+    localStorage.setItem("iris_theme_v2", theme);
   }, [theme]);
 
   const toggleTheme = () => {

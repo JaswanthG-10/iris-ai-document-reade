@@ -9,6 +9,7 @@ export default {
     extend: {
       colors: {
         canvas: "var(--bg-base)",
+        sidebar: "var(--bg-sidebar)",
         deepest: "var(--bg-deepest)",
         surface: "var(--bg-surface)",
         raised: "var(--bg-raised)",
@@ -27,7 +28,7 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['"Instrument Sans"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        sans: ['"Inter"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       transitionTimingFunction: {

@@ -9,6 +9,7 @@ import {
   BookOpen
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import { IrisMark } from "../components/ui/DesignSystem";
 
 interface LoginPageProps {
@@ -20,6 +21,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   initialMode = "login"
 }) => {
   const { login, register } = useAuth();
+  const { toast } = useToast();
 
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [name, setName] = useState("");
@@ -65,7 +67,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       }
       setLoading(false);
       setSuccess(true);
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await new Promise((resolve) => setTimeout(resolve, 350));
     } catch (err: any) {
       setError(err.message || "Authentication failed. Check your credentials and try again.");
       setLoading(false);
@@ -82,7 +84,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       await login("google.dev@iris.ai", "password123");
       setLoading(false);
       setSuccess(true);
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await new Promise((resolve) => setTimeout(resolve, 350));
     } catch (err: any) {
       setError(err.message || "Google authentication failed. Please try again.");
       setLoading(false);
@@ -93,64 +95,63 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row bg-canvas text-ink font-sans overflow-y-auto lg:overflow-hidden">
       {/* Left Panel: Editorial Product Preview */}
-      <div className="hidden lg:flex lg:w-[54%] flex-col justify-between p-12 bg-deepest border-r border-hairline">
-        {/* Brand Wordmark */}
+      <div className="hidden lg:flex lg:w-[54%] flex-col justify-between p-12 bg-sidebar border-r border-hairline">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-surface border border-hairline text-accent flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-accent text-accent-fg flex items-center justify-center shrink-0 shadow-[0_1px_2px_rgba(36,88,199,0.2)]">
             <IrisMark className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-base font-semibold tracking-tight text-ink block leading-tight">
+            <span className="text-[15px] font-semibold tracking-tight text-ink block leading-tight">
               Iris AI
             </span>
             <span className="text-xs text-ink-muted block leading-tight">
-              Document intelligence
+              Document Intelligence
             </span>
           </div>
         </div>
 
-        {/* Core Value & Real Product Citation Preview */}
-        <div className="my-auto max-w-xl space-y-8">
-          <div className="space-y-3">
-            <h1 className="text-4xl font-medium text-ink tracking-[-0.02em] leading-[1.12]">
-              Read dense documents with verified page citations
+        <div className="my-auto max-w-xl space-y-7">
+          <div className="space-y-2.5">
+            <h1 className="text-3xl font-semibold text-ink tracking-[-0.02em] leading-[1.18]">
+              Document intelligence with verifiable page citations
             </h1>
-            <p className="text-base text-ink-secondary leading-relaxed max-w-lg">
-              Upload PDFs, Word documents, text files, or scanned pages. Ask focused questions and trace every answer back to its exact source passage.
+            <p className="text-sm text-ink-secondary leading-relaxed max-w-lg">
+              Upload PDFs, Word documents, or text files. Ask focused questions, compare specifications, and trace every answer back to its source passage.
             </p>
           </div>
 
-          {/* Grounded Citation Preview Card */}
-          <div className="bg-surface border border-hairline rounded-2xl p-5 space-y-4">
+          <div className="bg-canvas border border-hairline rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-hairline pb-3">
               <div className="flex items-center gap-2 text-xs text-ink-secondary">
-                <BookOpen className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
-                <span className="font-medium text-ink">Q3 Compliance Review</span>
+                <BookOpen className="w-4 h-4 text-accent" strokeWidth={1.5} />
+                <span className="font-semibold text-ink">Q3 Compliance Review</span>
               </div>
-              <span className="text-xs font-mono text-ink-muted">3 indexed sources</span>
+              <span className="text-[11px] font-mono text-ink-muted">3 indexed sources</span>
             </div>
 
-            <div className="space-y-3 text-sm">
-              <div className="bg-raised/70 border border-hairline rounded-lg px-3.5 py-2.5 text-ink">
+            <div className="space-y-3 text-[13px]">
+              <div className="bg-surface border border-hairline rounded-lg px-3.5 py-2.5 text-ink font-medium">
                 What recovery window is required for tier-one ingestion pipelines?
               </div>
 
               <div className="space-y-2.5 text-ink-secondary leading-relaxed">
                 <p>
                   Tier-one ingestion workers must recover within 15 minutes of a node failure and verify checksum integrity before resuming queue reads{" "}
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-accent-soft text-accent-ink border border-accent/20 font-mono text-[11px] font-medium align-middle">
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-accent-soft text-accent border border-accent/20 font-mono text-[11px] font-medium align-middle">
                     [Doc-0]
                   </span>
                   .
                 </p>
 
-                <div className="bg-canvas border border-hairline rounded-lg p-3 space-y-1.5">
+                <div className="bg-surface border border-hairline rounded-lg p-3 space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="flex items-center gap-1.5 font-medium text-ink">
                       <FileText className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.5} />
                       Operational_SLA_2026.pdf
                     </span>
-                    <span className="font-mono text-ink-muted tabular-nums">p. 14 · 94% match</span>
+                    <span className="font-mono text-[11px] text-[var(--positive)] tabular-nums">
+                      Page 14 · 94% match
+                    </span>
                   </div>
                   <p className="text-xs text-ink-muted border-l-2 border-accent/40 pl-2.5">
                     "Section 4.2: Automated failover for primary document workers shall complete within 900 seconds with full SHA-256 verification."
@@ -161,35 +162,34 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </div>
         </div>
 
-        {/* Footer */}
         <div className="pt-4 border-t border-hairline flex items-center justify-between text-xs text-ink-muted">
-          <span>Iris AI Document Workspace</span>
+          <span>Iris AI Enterprise Workspace</span>
           <span className="font-mono">PDF · DOCX · TXT · OCR</span>
         </div>
       </div>
 
       {/* Right Panel: Authentication Form */}
       <div className="w-full lg:w-[46%] flex flex-col justify-center items-center p-6 sm:p-12">
-        <div className="w-full max-w-md space-y-6">
+        <div className="w-full max-w-md space-y-5">
           {/* Mobile Brand Header */}
           <div className="lg:hidden flex items-center gap-2.5 mb-2">
-            <div className="w-8 h-8 rounded-lg bg-surface border border-hairline text-accent flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-accent text-accent-fg flex items-center justify-center">
               <IrisMark className="w-4 h-4" />
             </div>
-            <span className="text-lg font-semibold text-ink tracking-tight">Iris AI</span>
+            <span className="text-base font-semibold text-ink tracking-tight">Iris AI</span>
           </div>
 
           {/* Mode Switcher */}
-          <div className="p-1 rounded-xl bg-deepest border border-hairline grid grid-cols-2 gap-1 text-xs">
+          <div className="p-1 rounded-lg bg-raised border border-hairline grid grid-cols-2 gap-1 text-xs">
             <button
               type="button"
               onClick={() => {
                 setMode("login");
                 setError(null);
               }}
-              className={`h-9 rounded-lg font-medium transition-colors duration-150 ease-editorial ${
+              className={`h-8 rounded-md font-medium transition-colors duration-150 ${
                 mode === "login"
-                  ? "bg-surface text-ink border border-hairline shadow-sm"
+                  ? "bg-surface text-ink shadow-[var(--shadow-card)]"
                   : "text-ink-secondary hover:text-ink"
               }`}
             >
@@ -201,9 +201,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 setMode("register");
                 setError(null);
               }}
-              className={`h-9 rounded-lg font-medium transition-colors duration-150 ease-editorial ${
+              className={`h-8 rounded-md font-medium transition-colors duration-150 ${
                 mode === "register"
-                  ? "bg-surface text-ink border border-hairline shadow-sm"
+                  ? "bg-surface text-ink shadow-[var(--shadow-card)]"
                   : "text-ink-secondary hover:text-ink"
               }`}
             >
@@ -216,14 +216,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             key={mode}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="p-6 sm:p-8 rounded-2xl bg-surface border border-hairline shadow-[var(--shadow-card)] space-y-5"
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="p-6 sm:p-8 rounded-xl bg-surface border border-hairline shadow-[var(--shadow-card)] space-y-5"
           >
             <div className="space-y-1">
-              <h2 className="text-xl font-medium text-ink tracking-tight">
+              <h2 className="text-lg font-semibold text-ink tracking-tight">
                 {mode === "login" ? "Sign in to your workspace" : "Create your workspace account"}
               </h2>
-              <p className="text-sm text-ink-secondary">
+              <p className="text-xs text-ink-secondary">
                 {mode === "login"
                   ? "Access your uploaded documents and citation threads"
                   : "Set up an account to index and query your documents"}
@@ -249,7 +249,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Jane Doe"
-                    className="w-full h-10 bg-canvas border border-hairline focus:border-accent rounded-lg px-3.5 text-sm text-ink outline-none transition-colors placeholder-ink-muted"
+                    className="w-full h-10 bg-canvas border border-hairline focus:border-accent rounded-lg px-3.5 text-[13px] text-ink outline-none transition-colors placeholder-ink-muted"
                   />
                 </div>
               )}
@@ -264,7 +264,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@company.com"
-                  className="w-full h-10 bg-canvas border border-hairline focus:border-accent rounded-lg px-3.5 text-sm text-ink outline-none transition-colors placeholder-ink-muted"
+                  className="w-full h-10 bg-canvas border border-hairline focus:border-accent rounded-lg px-3.5 text-[13px] text-ink outline-none transition-colors placeholder-ink-muted"
                 />
               </div>
 
@@ -276,8 +276,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   {mode === "login" && (
                     <button
                       type="button"
-                      onClick={() => alert("Password reset instructions sent to your email.")}
-                      className="text-xs text-accent-ink hover:underline font-medium"
+                      onClick={() =>
+                        toast({
+                          variant: "info",
+                          title: "Password reset",
+                          description: "Enter your workspace email or contact your administrator."
+                        })
+                      }
+                      className="text-xs text-accent hover:underline font-medium"
                     >
                       Forgot password
                     </button>
@@ -291,7 +297,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter password"
-                    className="w-full h-10 bg-canvas border border-hairline focus:border-accent rounded-lg px-3.5 pr-10 text-sm text-ink outline-none transition-colors placeholder-ink-muted"
+                    className="w-full h-10 bg-canvas border border-hairline focus:border-accent rounded-lg px-3.5 pr-10 text-[13px] text-ink outline-none transition-colors placeholder-ink-muted"
                   />
                   <button
                     type="button"
@@ -346,7 +352,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               <button
                 type="submit"
                 disabled={loading || success}
-                className="w-full h-10 px-4 rounded-lg font-medium text-sm text-accent-fg bg-accent hover:bg-accent-hover shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] transition-[background-color,transform,opacity] duration-150 ease-editorial active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full h-10 px-4 rounded-lg font-medium text-[13px] text-accent-fg bg-accent hover:bg-accent-hover shadow-[0_1px_2px_rgba(36,88,199,0.2)] transition-[background-color,transform,opacity] duration-150 active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <span>{mode === "login" ? "Sign in" : "Create account"}</span>
                 {success ? (
@@ -372,7 +378,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               type="button"
               onClick={handleGoogleLogin}
               disabled={loading || success}
-              className="w-full h-10 px-4 rounded-lg bg-raised border border-hairline hover:border-[var(--border-strong)] text-sm font-medium text-ink flex items-center justify-center gap-2.5 transition-colors duration-150 disabled:opacity-50"
+              className="w-full h-10 px-4 rounded-lg bg-canvas border border-hairline hover:border-[var(--border-strong)] text-[13px] font-medium text-ink flex items-center justify-center gap-2.5 transition-colors duration-150 disabled:opacity-50"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -399,8 +405,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <p className="text-center text-xs text-ink-secondary">
             {mode === "login" ? "No account yet? " : "Already have an account? "}
             <button
+              type="button"
               onClick={() => setMode(mode === "login" ? "register" : "login")}
-              className="text-accent-ink hover:underline font-medium"
+              className="text-accent hover:underline font-medium"
             >
               {mode === "login" ? "Create account" : "Sign in"}
             </button>

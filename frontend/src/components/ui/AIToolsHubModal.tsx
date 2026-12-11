@@ -112,34 +112,36 @@ export const AIToolsHubModal: React.FC<AIToolsHubModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4 font-sans"
+      className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4 font-sans"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-surface border border-hairline rounded-2xl p-6 max-w-3xl w-full shadow-[var(--shadow-popover)] space-y-5 max-h-[90vh] flex flex-col"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tools-hub-title"
+        className="bg-surface border border-hairline rounded-xl p-6 max-w-3xl w-full shadow-[var(--shadow-popover)] space-y-5 max-h-[90vh] flex flex-col"
       >
-        {/* Header */}
         <div className="flex items-start justify-between border-b border-hairline pb-4 gap-4">
           <div>
-            <h2 className="text-lg font-medium text-ink tracking-tight">
-              Analysis tools
+            <h2 id="tools-hub-title" className="text-base font-semibold text-ink tracking-tight">
+              Analysis workflows
             </h2>
             <p className="text-xs text-ink-secondary mt-0.5">
-              Run a structured prompt across your active document scope
+              Run a structured prompt across your selected document scope
             </p>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
-            aria-label="Close analysis tools"
-            className="h-8 w-8 flex items-center justify-center rounded-lg bg-raised border border-hairline text-ink-muted hover:text-ink transition-colors shrink-0"
+            aria-label="Close analysis workflows"
+            className="h-8 w-8 flex items-center justify-center rounded-lg bg-canvas border border-hairline text-ink-muted hover:text-ink transition-colors shrink-0"
           >
             <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
 
-        {/* Tools Grid */}
         <div className="overflow-y-auto pr-1 flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
           {tools.map((tool) => {
             const Icon = tool.icon;
@@ -150,16 +152,16 @@ export const AIToolsHubModal: React.FC<AIToolsHubModalProps> = ({
               >
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <div className="w-8 h-8 rounded-lg bg-raised border border-hairline text-ink-secondary flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-surface border border-hairline text-accent flex items-center justify-center">
                       <Icon className="w-4 h-4" strokeWidth={1.5} />
                     </div>
-                    <span className="text-xs text-ink-muted font-medium">
+                    <span className="text-[11px] text-ink-muted font-medium px-2 py-0.5 rounded bg-surface border border-hairline">
                       {tool.category}
                     </span>
                   </div>
 
                   <div>
-                    <h3 className="text-sm font-medium text-ink">{tool.name}</h3>
+                    <h3 className="text-[13px] font-semibold text-ink">{tool.name}</h3>
                     <p className="text-xs text-ink-secondary leading-relaxed mt-1">
                       {tool.description}
                     </p>
@@ -176,17 +178,16 @@ export const AIToolsHubModal: React.FC<AIToolsHubModalProps> = ({
                   className="w-full"
                 >
                   <Play className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  <span>Run tool</span>
+                  <span>Run workflow</span>
                 </Button>
               </div>
             );
           })}
         </div>
 
-        {/* Footer */}
         <div className="pt-3 border-t border-hairline flex items-center justify-between text-xs text-ink-muted">
-          <span>Answers include page-level source citations</span>
-          <Button size="sm" variant="outline" onClick={onClose}>
+          <span>All outputs include page-level source citations</span>
+          <Button size="sm" variant="secondary" onClick={onClose}>
             Close
           </Button>
         </div>
