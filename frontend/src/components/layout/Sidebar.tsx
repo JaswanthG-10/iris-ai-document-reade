@@ -75,21 +75,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <div className="flex flex-col justify-between h-full px-3.5 py-4 text-ink font-sans select-none">
       {/* Top: Brand + Navigation */}
       <div className="space-y-6">
-        <div className="flex items-center justify-between px-2 pt-0.5">
+        <div className="flex items-center justify-between px-2.5 pt-1">
           <button
             type="button"
             onClick={() => handleSelectTab("dashboard")}
-            className="flex items-center gap-2.5 text-left focus:outline-none"
+            className="flex items-center gap-2.5 text-left focus:outline-none cursor-pointer"
           >
-            <div className="w-8 h-8 rounded-lg bg-accent text-accent-fg flex items-center justify-center shrink-0 shadow-[0_1px_3px_rgba(39,38,95,0.22)]">
-              <IrisMark className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[15px] font-semibold tracking-tight text-ink leading-tight">
-                Iris AI
-              </div>
-              <p className="text-[11px] text-ink-muted leading-tight">Document Intelligence</p>
-            </div>
+            <IrisMark className="w-6 h-6 text-accent shrink-0" />
+            <span className="text-[17px] font-bold tracking-[-0.02em] text-ink leading-none">
+              Iris AI
+            </span>
           </button>
 
           {onCloseMobile && (
@@ -299,7 +294,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      <aside className="hidden lg:flex w-64 bg-sidebar border-r border-hairline flex-col justify-between shrink-0 z-20">
+      <aside className="hidden lg:flex w-[224px] bg-sidebar border-r border-hairline flex-col justify-between shrink-0 z-20">
         {sidebarContent}
       </aside>
 

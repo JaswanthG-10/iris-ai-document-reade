@@ -26,10 +26,11 @@ export const IrisMark: React.FC<{ className?: string }> = ({ className = "w-5 h-
     aria-hidden="true"
   >
     <path
-      d="M12 2.5L14.65 9.35L21.5 12L14.65 14.65L12 21.5L9.35 14.65L2.5 12L9.35 9.35L12 2.5Z"
-      fill="currentColor"
+      d="M12 2.5C12.35 7.45 16.55 11.65 21.5 12C16.55 12.35 12.35 16.55 12 21.5C11.65 16.55 7.45 12.35 2.5 12C7.45 11.65 11.65 7.45 12 2.5Z"
+      stroke="currentColor"
+      strokeWidth="1.85"
+      strokeLinejoin="round"
     />
-    <circle cx="12" cy="12" r="2.1" className="fill-accent-secondary" />
   </svg>
 );
 
@@ -115,10 +116,10 @@ export const Input: React.FC<InputProps> = ({
         )}
         <input
           id={id}
-          className={`w-full h-10 bg-surface border rounded-lg text-[13px] text-ink placeholder-ink-muted outline-none transition-colors ${
+          className={`w-full h-11 bg-[#F9FAFD] focus:bg-surface border rounded-xl text-[13.5px] text-ink placeholder-ink-muted outline-none transition-colors ${
             error
               ? "border-[var(--danger)] focus:border-[var(--danger)]"
-              : "border-hairline focus:border-accent-secondary"
+              : "border-[#E4E7F2] focus:border-accent-secondary"
           } ${leftIcon ? "pl-10" : "px-3.5"} ${rightSlot ? "pr-10" : "pr-3.5"} ${className}`}
           {...props}
         />
@@ -244,6 +245,7 @@ export const EmptyStateBlock: React.FC<{
   onAction?: () => void;
   secondaryLabel?: string;
   onSecondaryAction?: () => void;
+  plain?: boolean;
 }> = ({
   icon: Icon,
   title,
@@ -251,11 +253,18 @@ export const EmptyStateBlock: React.FC<{
   actionLabel,
   onAction,
   secondaryLabel,
-  onSecondaryAction
+  onSecondaryAction,
+  plain = false
 }) => (
-  <div className="p-10 rounded-xl bg-surface border border-hairline text-center space-y-3.5 max-w-md mx-auto">
-    <div className="w-10 h-10 rounded-lg bg-raised border border-hairline text-ink-muted flex items-center justify-center mx-auto">
-      <Icon className="w-5 h-5" strokeWidth={1.5} />
+  <div
+    className={`text-center space-y-3.5 max-w-md mx-auto ${
+      plain
+        ? "py-4 px-4"
+        : "p-10 rounded-xl bg-surface border border-hairline"
+    }`}
+  >
+    <div className="w-11 h-11 rounded-xl bg-[#F3F4FC] border border-[#E5E8F4] text-accent-secondary flex items-center justify-center mx-auto">
+      <Icon className="w-5 h-5" strokeWidth={1.6} />
     </div>
     <div className="space-y-1">
       <h3 className="text-sm font-semibold text-ink">{title}</h3>

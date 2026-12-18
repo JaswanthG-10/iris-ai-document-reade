@@ -72,7 +72,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   const userInitial = user?.name ? user.name[0].toUpperCase() : "U";
 
   return (
-    <header className="h-[60px] bg-surface border-b border-hairline px-4 sm:px-6 flex items-center justify-between gap-3 z-20 shrink-0 select-none">
+    <header className="h-[58px] bg-surface border-b border-hairline px-4 sm:px-6 flex items-center justify-between gap-3 z-20 shrink-0 select-none">
       {/* Left: Mobile Menu + Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         {onToggleMobileMenu && (
