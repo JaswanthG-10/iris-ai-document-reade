@@ -41,6 +41,7 @@ const AppContent: React.FC = () => {
 
   const [activePrompt, setActivePrompt] = useState<string | undefined>(undefined);
   const [scopedChatDocIds, setScopedChatDocIds] = useState<number[] | undefined>(undefined);
+  const [collectionsSubTab, setCollectionsSubTab] = useState<"collections" | "summarize" | "compare" | "workflows">("collections");
 
   const [deleteTargetDoc, setDeleteTargetDoc] = useState<Document | null>(null);
   const [deletingDoc, setDeletingDoc] = useState(false);
@@ -176,10 +177,11 @@ const AppContent: React.FC = () => {
       <Sidebar
         activeTab={activeTab}
         setActiveTab={(tab) => {
+          if (tab === "collections") setCollectionsSubTab("collections");
           setActiveTab(tab);
           setSelectedDocId(null);
         }}
-        onOpenAboutDeveloper={() => setAboutDeveloperOpen(true)}
+        onOpenHelpSupport={() => setAboutDeveloperOpen(true)}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         documentCount={documents.length}
@@ -192,6 +194,12 @@ const AppContent: React.FC = () => {
           activeTab={activeTab}
           documentTitle={selectedDocument?.display_name}
           onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
+          documents={documents}
+          onSelectDoc={handleSelectDoc}
+          onOpenSettings={() => {
+            setActiveTab("settings");
+            setSelectedDocId(null);
+          }}
         />
 
         <main className="flex-1 overflow-y-auto bg-canvas">
@@ -220,10 +228,17 @@ const AppContent: React.FC = () => {
                   onRetryDocs={fetchDocuments}
                   onOpenUpload={() => handleOpenUploadModal()}
                   onSelectDoc={handleSelectDoc}
+                  onDeleteDoc={handleRequestDeleteDoc}
+                  onOpenSummaries={() => {
+                    setCollectionsSubTab("summarize");
+                    setSelectedDocId(null);
+                    setActiveTab("collections");
+                  }}
                   onNavigateTab={(tab, query) => {
                     if (tab === "chat") {
                       handleNavigateToChat(query);
                     } else {
+                      if (tab === "collections") setCollectionsSubTab("collections");
                       setActiveTab(tab);
                       setSelectedDocId(null);
                     }
@@ -255,6 +270,7 @@ const AppContent: React.FC = () => {
               ) : activeTab === "collections" ? (
                 <CollectionsPage
                   documents={documents}
+                  initialSubTab={collectionsSubTab}
                   onSelectDoc={handleSelectDoc}
                   onOpenUpload={(colId) => handleOpenUploadModal(colId)}
                   onSelectPrompt={(q, ids) => handleNavigateToChat(q, ids)}

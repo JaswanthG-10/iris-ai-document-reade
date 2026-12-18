@@ -1,6 +1,8 @@
-import React from "react";
-import { X, Code2, Layers } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { X, HelpCircle, Keyboard, Activity } from "lucide-react";
 import { Button, IrisMark } from "./DesignSystem";
+import { healthApi } from "../../services/api";
+import type { HealthStatus } from "../../types";
 
 interface AboutDeveloperModalProps {
   isOpen: boolean;
@@ -8,19 +10,14 @@ interface AboutDeveloperModalProps {
 }
 
 export const AboutDeveloperModal: React.FC<AboutDeveloperModalProps> = ({ isOpen, onClose }) => {
-  if (!isOpen) return null;
+  const [health, setHealth] = useState<HealthStatus | null>(null);
 
-  const stack = [
-    "React 19",
-    "TypeScript",
-    "Tailwind CSS",
-    "Framer Motion",
-    "FastAPI",
-    "Python",
-    "ChromaDB",
-    "Gemini 2.0 Flash",
-    "SQLite"
-  ];
+  useEffect(() => {
+    if (!isOpen) return;
+    healthApi.check().then(setHealth).catch(() => setHealth(null));
+  }, [isOpen]);
+
+  if (!isOpen) return null;
 
   return (
     <div
@@ -31,13 +28,13 @@ export const AboutDeveloperModal: React.FC<AboutDeveloperModalProps> = ({ isOpen
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="about-dev-title"
+        aria-labelledby="help-support-title"
         className="bg-surface border border-hairline rounded-xl p-6 max-w-lg w-full shadow-[var(--shadow-popover)] space-y-5 relative"
       >
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close specifications"
+          aria-label="Close help dialog"
           className="absolute top-4 right-4 h-8 w-8 flex items-center justify-center rounded-lg bg-canvas border border-hairline text-ink-muted hover:text-ink transition-colors"
         >
           <X className="w-4 h-4" strokeWidth={1.5} />
@@ -48,50 +45,73 @@ export const AboutDeveloperModal: React.FC<AboutDeveloperModalProps> = ({ isOpen
             <IrisMark className="w-5 h-5" />
           </div>
           <div>
-            <h2 id="about-dev-title" className="text-base font-semibold text-ink">
-              Iris AI · System specifications
+            <h2 id="help-support-title" className="text-base font-semibold text-ink">
+              Help & Support
             </h2>
             <p className="text-xs text-ink-secondary">
-              Built by Jaswanth G · Full-Stack & AI Systems
+              Iris AI Document Intelligence · Workspace Guide
             </p>
           </div>
         </div>
 
-        <div className="p-4 rounded-lg bg-canvas border border-hairline text-xs text-ink-secondary leading-relaxed">
-          Retrieval-augmented document reading platform supporting multi-format ingestion, OCR extraction, scoped vector search, and page-level source citations.
-        </div>
-
-        <div className="space-y-2">
-          <div className="text-xs font-medium text-ink flex items-center gap-1.5">
-            <Code2 className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.5} />
-            <span>Technology stack</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {stack.map((tech) => (
-              <span
-                key={tech}
-                className="px-2.5 py-1 rounded-md bg-canvas border border-hairline text-xs text-ink-secondary font-mono"
-              >
-                {tech}
+        <div className="space-y-2.5 text-xs text-ink-secondary">
+          <div className="p-3.5 rounded-lg bg-canvas border border-hairline space-y-1.5">
+            <div className="font-semibold text-ink flex items-center gap-1.5">
+              <HelpCircle className="w-3.5 h-3.5 text-accent" strokeWidth={1.5} />
+              <span>Supported file formats & limits</span>
+            </div>
+            <p className="leading-relaxed">
+              Upload PDF (text, scanned OCR, and mixed), DOCX, and TXT files up to{" "}
+              <span className="font-mono text-ink">
+                {health?.config.max_file_size_mb ?? 20} MB
+              </span>{" "}
+              and{" "}
+              <span className="font-mono text-ink">
+                {health?.config.max_pdf_pages ?? 500} pages
               </span>
-            ))}
+              .
+            </p>
           </div>
-        </div>
 
-        <div className="space-y-2">
-          <div className="text-xs font-medium text-ink flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.5} />
-            <span>Architecture highlights</span>
+          <div className="p-3.5 rounded-lg bg-canvas border border-hairline space-y-1.5">
+            <div className="font-semibold text-ink flex items-center gap-1.5">
+              <Keyboard className="w-3.5 h-3.5 text-accent" strokeWidth={1.5} />
+              <span>Keyboard shortcuts</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
+              <div className="flex items-center justify-between">
+                <span>Quick search</span>
+                <kbd className="px-1.5 py-0.5 rounded bg-surface border border-hairline font-mono text-[10px]">
+                  Ctrl + K
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Close modal</span>
+                <kbd className="px-1.5 py-0.5 rounded bg-surface border border-hairline font-mono text-[10px]">
+                  Esc
+                </kbd>
+              </div>
+            </div>
           </div>
-          <ul className="space-y-1.5 text-xs text-ink-secondary list-disc list-inside">
-            <li>Cosine vector retrieval scoped per user workspace</li>
-            <li>Page-numbered citation matching with expandable excerpts</li>
-            <li>OCR fallback for scanned PDFs</li>
-          </ul>
+
+          {health && (
+            <div className="p-3.5 rounded-lg bg-canvas border border-hairline space-y-1.5">
+              <div className="font-semibold text-ink flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-accent" strokeWidth={1.5} />
+                <span>Live backend status</span>
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px]">
+                <span>API: {health.status}</span>
+                <span>DB: {health.database}</span>
+                <span>Vectors: {health.vector_database}</span>
+                <span>OCR: {health.ocr.available ? "ready" : "unavailable"}</span>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="pt-3 border-t border-hairline flex items-center justify-between">
-          <span className="text-xs text-ink-muted font-mono">Iris AI Document Intelligence</span>
+          <span className="text-xs text-ink-muted font-mono">Iris AI Workspace</span>
           <Button size="sm" variant="secondary" onClick={onClose}>
             Close
           </Button>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion } from "framer-motion";
 import {
   FileText,
@@ -8,17 +8,19 @@ import {
   HardDrive,
   BookOpen,
   Send,
-  Clock,
-  CheckCircle2,
-  AlertTriangle,
-  Loader2,
   FolderOpen,
-  Eye
+  MoreVertical,
+  Eye,
+  Trash2,
+  RotateCcw,
+  AlignLeft,
+  Search,
+  Plus
 } from "lucide-react";
-import { chatApi } from "../services/api";
+import { chatApi, docApi } from "../services/api";
 import type { Document, Conversation, NavigationTab } from "../types";
 import { useAuth } from "../context/AuthContext";
-import { useCollections } from "../context/CollectionsContext";
+import { useToast } from "../context/ToastContext";
 import {
   Button,
   Card,
@@ -37,6 +39,8 @@ interface DashboardPageProps {
   onRetryDocs?: () => void;
   onOpenUpload: () => void;
   onSelectDoc: (id: number) => void;
+  onDeleteDoc: (id: number) => void;
+  onOpenSummaries: () => void;
   onNavigateTab: (tab: NavigationTab, query?: string) => void;
 }
 
@@ -47,13 +51,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onRetryDocs,
   onOpenUpload,
   onSelectDoc,
+  onDeleteDoc,
+  onOpenSummaries,
   onNavigateTab
 }) => {
   const { user } = useAuth();
-  const { getDocCollection } = useCollections();
+  const { toast } = useToast();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loadingConvs, setLoadingConvs] = useState(true);
   const [askInput, setAskInput] = useState("");
+  const [openMenuDocId, setOpenMenuDocId] = useState<number | null>(null);
+  const [retryingId, setRetryingId] = useState<number | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -73,7 +82,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpenMenuDocId(null);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
   const firstName = user?.name?.split(" ")[0] || "there";
+  const greeting = useMemo(() => {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Good morning";
+    if (hour < 18) return "Good afternoon";
+    return "Good evening";
+  }, []);
 
   const statusCounts = useMemo(() => {
     const counts = { ready: 0, processing: 0, failed: 0 };
@@ -104,55 +129,47 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const storageQuotaPercent = Math.min(100, Math.round((totalBytes / (500 * 1024 * 1024)) * 100));
 
   const recentDocs = useMemo(() => documents.slice(0, 6), [documents]);
-
-  const workspaceActivity = useMemo(() => {
-    const events: Array<{
-      id: string;
-      type: "upload" | "chat";
-      title: string;
-      meta: string;
-      timestamp: number;
-      docId?: number;
-    }> = [];
-
-    for (const d of documents.slice(0, 6)) {
-      events.push({
-        id: `doc-${d.id}`,
-        type: "upload",
-        title: d.display_name,
-        meta:
-          normalizeDocStatus(d.status) === "Ready"
-            ? "Indexed and ready for citations"
-            : `Status: ${normalizeDocStatus(d.status)}`,
-        timestamp: new Date(d.created_at).getTime(),
-        docId: d.id
-      });
-    }
-
-    for (const c of conversations.slice(0, 5)) {
-      events.push({
-        id: `conv-${c.id}`,
-        type: "chat",
-        title: c.title,
-        meta: "AI Assistant conversation updated",
-        timestamp: new Date(c.updated_at || c.created_at).getTime()
-      });
-    }
-
-    return events.sort((a, b) => b.timestamp - a.timestamp).slice(0, 6);
-  }, [documents, conversations]);
+  const hasReadyDocs = statusCounts.ready > 0;
 
   const handleAskSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = askInput.trim();
-    if (!trimmed) return;
+    if (!trimmed || !hasReadyDocs) return;
     onNavigateTab("chat", trimmed);
   };
 
-  const quickPrompts = [
-    "Provide an executive summary across my uploaded documents",
-    "Extract all action items, owners, and key deadlines",
-    "Compare key terms and differences across ready documents"
+  const handleRetryDoc = async (doc: Document) => {
+    setOpenMenuDocId(null);
+    if (retryingId !== null) return;
+    setRetryingId(doc.id);
+    try {
+      const updated = await docApi.retry(doc.id);
+      if (onRetryDocs) onRetryDocs();
+      if (updated.status === "Ready") {
+        toast({ variant: "success", title: "Document ready", description: doc.display_name });
+      } else {
+        toast({
+          variant: "error",
+          title: "Processing failed",
+          description: updated.error_message || "Document failed processing."
+        });
+      }
+    } catch (err: any) {
+      toast({
+        variant: "error",
+        title: "Retry failed",
+        description: err?.message || "Could not retry document processing."
+      });
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
+  const suggestedPrompts = [
+    "Generate an executive summary.",
+    "Extract important action items.",
+    "Identify key findings.",
+    "Compare information across documents."
   ];
 
   const formatDate = (iso: string) => {
@@ -167,36 +184,87 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     }
   };
 
+  const quickActions = [
+    {
+      label: "Upload Documents",
+      icon: Upload,
+      onClick: onOpenUpload
+    },
+    {
+      label: "Start a Conversation",
+      icon: Plus,
+      onClick: () => onNavigateTab("chat")
+    },
+    {
+      label: "View Summaries",
+      icon: AlignLeft,
+      onClick: onOpenSummaries
+    },
+    {
+      label: "Search Documents",
+      icon: Search,
+      onClick: () => onNavigateTab("search")
+    }
+  ];
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       className="max-w-7xl mx-auto p-5 sm:p-8 space-y-6 font-sans text-ink"
     >
-      {/* Welcome Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-hairline">
-        <div className="space-y-1">
-          <h1 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight">
-            Welcome back, {firstName}
-          </h1>
-          <p className="text-[13px] text-ink-secondary">
-            Monitor document ingestion, browse indexed pages, and query your knowledge base with verified citations.
-          </p>
+      {/* C. Welcome Section */}
+      <Card className="relative overflow-hidden p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-6 bg-surface">
+        {/* Subtle periwinkle corner wash */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-0 top-0 bottom-0 w-72 bg-gradient-to-l from-accent-soft/70 to-transparent hidden md:block"
+        />
+
+        <div className="relative z-10 space-y-3 max-w-xl">
+          <div className="space-y-1">
+            <h1 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight">
+              {greeting}, {firstName}!
+            </h1>
+            <p className="text-[13.5px] text-ink-secondary">
+              Manage your documents, explore insights, and find the information you need.
+            </p>
+          </div>
+
+          <div className="pt-1">
+            <Button onClick={onOpenUpload} size="lg">
+              <Upload className="w-4 h-4" strokeWidth={1.75} />
+              <span>Upload Documents</span>
+            </Button>
+          </div>
         </div>
 
-        <Button onClick={onOpenUpload} size="lg" className="shrink-0 self-start sm:self-auto">
-          <Upload className="w-4 h-4" strokeWidth={1.75} />
-          <span>Upload Documents</span>
-        </Button>
-      </div>
+        {/* Subtle geometric document emblem */}
+        <div
+          aria-hidden="true"
+          className="relative z-10 hidden md:flex items-center justify-center pr-4 shrink-0"
+        >
+          <div className="relative w-28 h-24">
+            <div className="absolute right-0 top-1 w-16 h-20 rounded-xl bg-accent/90 shadow-sm rotate-6" />
+            <div className="absolute right-4 top-0 w-[72px] h-[88px] rounded-xl bg-surface border border-hairline shadow-[var(--shadow-card)] p-3 flex flex-col justify-center gap-1.5 -rotate-3">
+              <div className="h-1.5 w-10 rounded-full bg-accent-secondary/50" />
+              <div className="h-1.5 w-12 rounded-full bg-raised" />
+              <div className="h-1.5 w-8 rounded-full bg-raised" />
+              <div className="h-1.5 w-11 rounded-full bg-raised" />
+            </div>
+          </div>
+        </div>
+      </Card>
 
-      {/* KPI Metrics Grid */}
+      {/* D. Four Compact Statistics Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-4 sm:p-5 flex flex-col justify-between gap-3">
+        <Card className="p-4 sm:p-5 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-secondary">Documents</span>
-            <FileText className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+            <span className="text-xs font-medium text-ink-secondary">Total Documents</span>
+            <span className="w-7 h-7 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center">
+              <FileText className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </span>
           </div>
           {loadingDocs ? (
             <Skeleton className="h-7 w-16" />
@@ -206,14 +274,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
           )}
           <div className="text-[11px] text-ink-muted tabular-nums">
-            {statusCounts.ready} ready · {statusCounts.processing} in pipeline
+            {statusCounts.ready} ready · {statusCounts.failed} failed
           </div>
         </Card>
 
-        <Card className="p-4 sm:p-5 flex flex-col justify-between gap-3">
+        <Card className="p-4 sm:p-5 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-secondary">Indexed pages</span>
-            <BookOpen className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+            <span className="text-xs font-medium text-ink-secondary">Indexed Pages</span>
+            <span className="w-7 h-7 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center">
+              <BookOpen className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </span>
           </div>
           {loadingDocs ? (
             <Skeleton className="h-7 w-20" />
@@ -223,14 +293,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
           )}
           <div className="text-[11px] text-ink-muted">
-            Chunked for vector retrieval
+            Extracted across uploaded files
           </div>
         </Card>
 
-        <Card className="p-4 sm:p-5 flex flex-col justify-between gap-3">
+        <Card className="p-4 sm:p-5 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-secondary">AI conversations</span>
-            <MessageSquare className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+            <span className="text-xs font-medium text-ink-secondary">AI Conversations</span>
+            <span className="w-7 h-7 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center">
+              <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </span>
           </div>
           {loadingConvs ? (
             <Skeleton className="h-7 w-14" />
@@ -240,14 +312,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
           )}
           <div className="text-[11px] text-ink-muted">
-            Citation-grounded Q&A threads
+            Grounded Q&A threads
           </div>
         </Card>
 
-        <Card className="p-4 sm:p-5 flex flex-col justify-between gap-3">
+        <Card className="p-4 sm:p-5 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-secondary">Storage usage</span>
-            <HardDrive className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+            <span className="text-xs font-medium text-ink-secondary">Storage Used</span>
+            <span className="w-7 h-7 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center">
+              <HardDrive className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </span>
           </div>
           {loadingDocs ? (
             <Skeleton className="h-7 w-20" />
@@ -259,7 +333,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="space-y-1">
             <div className="w-full h-1.5 bg-raised rounded-full overflow-hidden">
               <div
-                className="h-full bg-accent rounded-full transition-all duration-300"
+                className="h-full bg-accent-secondary rounded-full transition-all duration-300"
                 style={{ width: `${Math.max(totalBytes > 0 ? 4 : 0, storageQuotaPercent)}%` }}
               />
             </div>
@@ -270,22 +344,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </Card>
       </div>
 
-      {/* Main Content Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Columns: Recent Documents Table */}
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="overflow-hidden">
+      {/* Main Content Grid: Recent Documents + AI Quick Panel & Quick Actions */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        {/* E. Recent Documents (Main Focus) */}
+        <div className="lg:col-span-2">
+          <Card className="overflow-visible">
             <div className="px-5 py-4 border-b border-hairline flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-ink">Recent documents</h2>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Latest uploaded files and their indexing status
+                <h2 className="text-sm font-semibold text-ink">Recent Documents</h2>
+                <p className="text-xs text-ink-secondary mt-0.5">
+                  Latest uploaded files, page counts, and indexing status
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigateTab("library")}
-                className="text-xs font-medium text-accent hover:underline inline-flex items-center gap-1 shrink-0"
+                className="text-xs font-medium text-accent-ink hover:underline inline-flex items-center gap-1 shrink-0"
               >
                 <span>View all</span>
                 <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -296,9 +370,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               <div className="p-5 space-y-3">
                 {[1, 2, 3, 4].map((row) => (
                   <div key={row} className="flex items-center justify-between gap-4">
-                    <Skeleton className="h-5 w-1/2" />
-                    <Skeleton className="h-5 w-20" />
-                    <Skeleton className="h-5 w-16" />
+                    <div className="flex items-center gap-3 flex-1">
+                      <Skeleton className="w-9 h-9" />
+                      <div className="space-y-1.5 flex-1">
+                        <Skeleton className="h-4 w-48" />
+                        <Skeleton className="h-3 w-32" />
+                      </div>
+                    </div>
+                    <Skeleton className="h-6 w-20 rounded-full" />
                   </div>
                 ))}
               </div>
@@ -310,173 +389,149 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               <div className="p-6">
                 <EmptyStateBlock
                   icon={FolderOpen}
-                  title="Your document library is empty"
-                  description="Upload a PDF, DOCX, or TXT file to extract text, index pages, and ask citation-backed questions."
+                  title="Your document library is empty."
+                  description="Upload a PDF, DOCX, or TXT file to get started."
                   actionLabel="Upload Documents"
                   onAction={onOpenUpload}
                 />
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-hairline bg-canvas/60 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                      <th className="py-2.5 px-5">Document</th>
-                      <th className="py-2.5 px-3 hidden sm:table-cell">Collection</th>
-                      <th className="py-2.5 px-3 text-right hidden md:table-cell">Pages</th>
-                      <th className="py-2.5 px-3">Status</th>
-                      <th className="py-2.5 px-3 hidden sm:table-cell">Uploaded</th>
-                      <th className="py-2.5 px-5 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-hairline text-[13px]">
-                    {recentDocs.map((doc) => {
-                      const col = getDocCollection(doc.id);
-                      return (
-                        <tr
-                          key={doc.id}
-                          onClick={() => onSelectDoc(doc.id)}
-                          className="hover:bg-raised/50 cursor-pointer transition-colors"
-                        >
-                          <td className="py-3 px-5">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <FileTypeBadge fileType={doc.file_type} />
-                              <span
-                                className="font-medium text-ink truncate max-w-[180px] sm:max-w-[240px]"
-                                title={doc.display_name}
+              <div className="divide-y divide-hairline">
+                {recentDocs.map((doc) => {
+                  const normalized = normalizeDocStatus(doc.status);
+                  const isMenuOpen = openMenuDocId === doc.id;
+                  return (
+                    <div
+                      key={doc.id}
+                      onClick={() => onSelectDoc(doc.id)}
+                      className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-raised/45 cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                        <FileTypeBadge fileType={doc.file_type} />
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className="text-[13.5px] font-medium text-ink truncate"
+                            title={doc.display_name}
+                          >
+                            {doc.display_name}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-ink-secondary tabular-nums mt-0.5">
+                            <span>Uploaded {formatDate(doc.created_at)}</span>
+                            <span>·</span>
+                            <span>
+                              {doc.page_count
+                                ? `${doc.page_count} ${doc.page_count === 1 ? "page" : "pages"}`
+                                : "Pending pages"}
+                            </span>
+                          </div>
+                          {normalized === "Failed" && doc.error_message && (
+                            <p className="text-[11px] text-[var(--danger)] truncate mt-0.5">
+                              {doc.error_message}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        className="flex items-center gap-2 shrink-0 relative"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <StatusBadge status={doc.status} />
+
+                        <div className="relative" ref={isMenuOpen ? menuRef : undefined}>
+                          <button
+                            type="button"
+                            onClick={() => setOpenMenuDocId(isMenuOpen ? null : doc.id)}
+                            aria-label={`Actions for ${doc.display_name}`}
+                            className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-raised transition-colors"
+                          >
+                            <MoreVertical className="w-4 h-4" strokeWidth={1.5} />
+                          </button>
+
+                          {isMenuOpen && (
+                            <div className="absolute right-0 mt-1 w-44 bg-surface border border-hairline rounded-xl shadow-[var(--shadow-popover)] p-1.5 z-40 text-xs space-y-0.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuDocId(null);
+                                  onSelectDoc(doc.id);
+                                }}
+                                className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-ink-secondary hover:text-ink hover:bg-raised transition-colors text-left"
                               >
-                                {doc.display_name}
-                              </span>
+                                <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
+                                <span>View document</span>
+                              </button>
+
+                              {normalized === "Ready" && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuDocId(null);
+                                    onOpenSummaries();
+                                  }}
+                                  className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-ink-secondary hover:text-ink hover:bg-raised transition-colors text-left"
+                                >
+                                  <AlignLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
+                                  <span>View summaries</span>
+                                </button>
+                              )}
+
+                              {normalized === "Failed" && (
+                                <button
+                                  type="button"
+                                  disabled={retryingId === doc.id}
+                                  onClick={() => handleRetryDoc(doc)}
+                                  className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-accent-ink hover:bg-accent-soft transition-colors text-left disabled:opacity-50"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                                  <span>Retry processing</span>
+                                </button>
+                              )}
+
+                              <div className="my-1 border-t border-hairline" />
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuDocId(null);
+                                  onDeleteDoc(doc.id);
+                                }}
+                                className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors text-left font-medium"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                                <span>Delete</span>
+                              </button>
                             </div>
-                          </td>
-                          <td className="py-3 px-3 hidden sm:table-cell">
-                            {col ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded bg-raised border border-hairline text-[11px] text-ink-secondary truncate max-w-[130px]">
-                                {col.name}
-                              </span>
-                            ) : (
-                              <span className="text-xs text-ink-muted">Unassigned</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono text-xs text-ink-secondary tabular-nums hidden md:table-cell">
-                            {doc.page_count || "—"}
-                          </td>
-                          <td className="py-3 px-3">
-                            <StatusBadge status={doc.status} />
-                          </td>
-                          <td className="py-3 px-3 text-xs text-ink-muted tabular-nums hidden sm:table-cell whitespace-nowrap">
-                            {formatDate(doc.created_at)}
-                          </td>
-                          <td className="py-3 px-5 text-right">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSelectDoc(doc.id);
-                              }}
-                              aria-label={`Inspect ${doc.display_name}`}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-ink-secondary hover:text-ink hover:bg-raised transition-colors"
-                            >
-                              <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
-                              <span className="hidden sm:inline">View</span>
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </Card>
-
-          {/* Document Processing Status Breakdown */}
-          <Card className="p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-semibold text-ink">Document processing status</h2>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Pipeline health across extraction, chunking, and vector indexing
-                </p>
-              </div>
-              <span className="text-xs font-mono text-ink-secondary tabular-nums">
-                {documents.length > 0
-                  ? `${Math.round((statusCounts.ready / documents.length) * 100)}% indexed`
-                  : "0% indexed"}
-              </span>
-            </div>
-
-            <div className="w-full h-2 rounded-full bg-raised overflow-hidden flex">
-              {documents.length > 0 && (
-                <>
-                  <div
-                    className="h-full bg-[var(--positive)] transition-all duration-300"
-                    style={{ width: `${(statusCounts.ready / documents.length) * 100}%` }}
-                  />
-                  <div
-                    className="h-full bg-[var(--warning)] transition-all duration-300"
-                    style={{ width: `${(statusCounts.processing / documents.length) * 100}%` }}
-                  />
-                  <div
-                    className="h-full bg-[var(--danger)] transition-all duration-300"
-                    style={{ width: `${(statusCounts.failed / documents.length) * 100}%` }}
-                  />
-                </>
-              )}
-            </div>
-
-            <div className="grid grid-cols-3 gap-3 pt-1">
-              <div className="p-3 rounded-lg bg-canvas border border-hairline flex items-center gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-[var(--positive)] shrink-0" strokeWidth={1.75} />
-                <div>
-                  <div className="text-sm font-semibold text-ink tabular-nums leading-tight">
-                    {statusCounts.ready}
-                  </div>
-                  <div className="text-[11px] text-ink-muted">Ready</div>
-                </div>
-              </div>
-              <div className="p-3 rounded-lg bg-canvas border border-hairline flex items-center gap-2.5">
-                <Loader2
-                  className={`w-4 h-4 text-[var(--warning)] shrink-0 ${
-                    statusCounts.processing > 0 ? "animate-spin" : ""
-                  }`}
-                  strokeWidth={1.75}
-                />
-                <div>
-                  <div className="text-sm font-semibold text-ink tabular-nums leading-tight">
-                    {statusCounts.processing}
-                  </div>
-                  <div className="text-[11px] text-ink-muted">Processing</div>
-                </div>
-              </div>
-              <div className="p-3 rounded-lg bg-canvas border border-hairline flex items-center gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-[var(--danger)] shrink-0" strokeWidth={1.75} />
-                <div>
-                  <div className="text-sm font-semibold text-ink tabular-nums leading-tight">
-                    {statusCounts.failed}
-                  </div>
-                  <div className="text-[11px] text-ink-muted">Failed</div>
-                </div>
-              </div>
-            </div>
-          </Card>
         </div>
 
-        {/* Right Column: Ask Your Documents + Workspace Activity */}
+        {/* Right Column: F. Ask Your Documents + G. Quick Actions */}
         <div className="space-y-6">
-          {/* Ask Your Documents Panel */}
+          {/* F. AI Assistant Quick Panel */}
           <Card className="p-5 space-y-4">
             <div className="space-y-1">
               <h2 className="text-sm font-semibold text-ink">Ask your documents</h2>
-              <p className="text-xs text-ink-muted">
-                Start a citation-backed query across {statusCounts.ready} ready{" "}
-                {statusCounts.ready === 1 ? "document" : "documents"}
+              <p className="text-xs text-ink-secondary">
+                {hasReadyDocs
+                  ? `Query ${statusCounts.ready} ready ${
+                      statusCounts.ready === 1 ? "document" : "documents"
+                    } with grounded citations`
+                  : "Upload and index at least one document to ask questions."}
               </p>
             </div>
 
             <form onSubmit={handleAskSubmit} className="space-y-2.5">
               <textarea
                 rows={3}
+                disabled={!hasReadyDocs}
                 value={askInput}
                 onChange={(e) => setAskInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -485,13 +540,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     handleAskSubmit(e);
                   }
                 }}
-                placeholder="Ask a question about your uploaded files..."
-                className="w-full rounded-lg bg-canvas border border-hairline focus:border-accent px-3 py-2.5 text-[13px] text-ink placeholder-ink-muted outline-none resize-none transition-colors"
+                placeholder={
+                  hasReadyDocs
+                    ? "Ask a question about your uploaded files..."
+                    : "Index a document first to enable AI Q&A..."
+                }
+                className="w-full rounded-lg bg-canvas border border-hairline focus:border-accent-secondary px-3 py-2.5 text-[13px] text-ink placeholder-ink-muted outline-none resize-none transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
               />
               <Button
                 type="submit"
                 size="md"
-                disabled={!askInput.trim()}
+                disabled={!hasReadyDocs || !askInput.trim()}
                 className="w-full justify-center"
               >
                 <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -499,18 +558,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </Button>
             </form>
 
-            <div className="pt-2 border-t border-hairline space-y-1.5">
-              <div className="text-[11px] font-medium text-ink-muted">Suggested prompts</div>
-              {quickPrompts.map((prompt) => (
+            <div className="pt-3 border-t border-hairline space-y-1.5">
+              <div className="text-[11px] font-medium text-ink-muted uppercase tracking-wider">
+                Suggested prompts
+              </div>
+              {suggestedPrompts.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
+                  disabled={!hasReadyDocs}
                   onClick={() => onNavigateTab("chat", prompt)}
-                  className="w-full text-left px-2.5 py-2 rounded-lg text-xs text-ink-secondary hover:text-ink hover:bg-raised border border-transparent hover:border-hairline transition-colors flex items-center justify-between gap-2 group"
+                  className="w-full text-left px-2.5 py-2 rounded-lg text-xs text-ink-secondary hover:text-ink hover:bg-raised border border-transparent hover:border-hairline transition-colors flex items-center justify-between gap-2 group disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:border-transparent"
                 >
-                  <span className="line-clamp-1">{prompt}</span>
+                  <span className="truncate">{prompt}</span>
                   <ArrowRight
-                    className="w-3 h-3 text-ink-muted group-hover:text-accent shrink-0"
+                    className="w-3 h-3 text-ink-muted group-hover:text-accent-secondary shrink-0"
                     strokeWidth={1.5}
                   />
                 </button>
@@ -518,61 +580,29 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
           </Card>
 
-          {/* Workspace Activity Section */}
-          <Card className="p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-ink">Workspace activity</h2>
-              <Clock className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.5} />
-            </div>
-
-            {loadingDocs && loadingConvs ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map((i) => (
-                  <Skeleton key={i} className="h-10 w-full" />
-                ))}
-              </div>
-            ) : workspaceActivity.length === 0 ? (
-              <p className="text-xs text-ink-muted py-4 text-center">
-                No recent activity yet. Upload a document or start a chat thread.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {workspaceActivity.map((item) => (
+          {/* G. Quick Actions */}
+          <Card className="p-5 space-y-3.5">
+            <h2 className="text-sm font-semibold text-ink">Quick Actions</h2>
+            <div className="grid grid-cols-2 gap-2.5">
+              {quickActions.map((act) => {
+                const Icon = act.icon;
+                return (
                   <button
-                    key={item.id}
+                    key={act.label}
                     type="button"
-                    onClick={() => {
-                      if (item.type === "upload" && item.docId) {
-                        onSelectDoc(item.docId);
-                      } else {
-                        onNavigateTab("chat");
-                      }
-                    }}
-                    className="w-full flex items-start gap-3 text-left group rounded-lg p-1.5 -mx-1.5 hover:bg-raised/60 transition-colors"
+                    onClick={act.onClick}
+                    className="p-3.5 rounded-xl bg-canvas border border-hairline hover:border-[var(--border-strong)] hover:bg-raised/60 transition-colors flex flex-col items-center justify-center text-center gap-2 group"
                   >
-                    <div className="w-7 h-7 rounded-md bg-canvas border border-hairline flex items-center justify-center shrink-0 mt-0.5 text-ink-muted group-hover:text-accent">
-                      {item.type === "upload" ? (
-                        <FileText className="w-3.5 h-3.5" strokeWidth={1.5} />
-                      ) : (
-                        <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.5} />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-ink truncate group-hover:text-accent transition-colors">
-                        {item.title}
-                      </p>
-                      <p className="text-[11px] text-ink-muted truncate">{item.meta}</p>
-                    </div>
-                    <span className="text-[10px] font-mono text-ink-muted shrink-0 mt-0.5">
-                      {new Date(item.timestamp).toLocaleDateString(undefined, {
-                        month: "short",
-                        day: "numeric"
-                      })}
+                    <span className="w-8 h-8 rounded-lg bg-surface border border-hairline text-ink group-hover:text-accent-secondary flex items-center justify-center shadow-[var(--shadow-card)] transition-colors">
+                      <Icon className="w-4 h-4" strokeWidth={1.6} />
+                    </span>
+                    <span className="text-xs font-medium text-ink leading-snug">
+                      {act.label}
                     </span>
                   </button>
-                ))}
-              </div>
-            )}
+                );
+              })}
+            </div>
           </Card>
         </div>
       </div>

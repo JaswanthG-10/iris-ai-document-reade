@@ -23,6 +23,7 @@ export default {
           DEFAULT: "var(--accent)",
           hover: "var(--accent-hover)",
           fg: "var(--accent-fg)",
+          secondary: "var(--accent-secondary)",
           soft: "var(--accent-soft)",
           ink: "var(--accent-ink)",
         },

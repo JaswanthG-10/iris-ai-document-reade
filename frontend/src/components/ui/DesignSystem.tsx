@@ -14,6 +14,9 @@ import {
 } from "lucide-react";
 import type { Document, DocumentStatus } from "../../types";
 
+/**
+ * Geometric 4-point star / iris aperture emblem matching the Iris AI visual identity.
+ */
 export const IrisMark: React.FC<{ className?: string }> = ({ className = "w-5 h-5" }) => (
   <svg
     viewBox="0 0 24 24"
@@ -22,9 +25,11 @@ export const IrisMark: React.FC<{ className?: string }> = ({ className = "w-5 h-
     className={className}
     aria-hidden="true"
   >
-    <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="1.75" />
-    <circle cx="12" cy="12" r="4.25" stroke="currentColor" strokeWidth="1.75" />
-    <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+    <path
+      d="M12 2.5L14.65 9.35L21.5 12L14.65 14.65L12 21.5L9.35 14.65L2.5 12L9.35 9.35L12 2.5Z"
+      fill="currentColor"
+    />
+    <circle cx="12" cy="12" r="2.1" className="fill-accent-secondary" />
   </svg>
 );
 
@@ -44,11 +49,11 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const base =
-    "inline-flex items-center justify-center font-medium rounded-lg transition-[background-color,border-color,color,transform,opacity] duration-150 ease-editorial focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] cursor-pointer select-none";
+    "inline-flex items-center justify-center font-medium rounded-lg transition-[background-color,border-color,color,transform,opacity] duration-150 ease-editorial focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-secondary/40 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] cursor-pointer select-none";
 
   const variants = {
     primary:
-      "bg-accent hover:bg-accent-hover text-accent-fg shadow-[0_1px_2px_rgba(36,88,199,0.18)]",
+      "bg-accent hover:bg-accent-hover text-accent-fg shadow-[0_1px_2px_rgba(39,38,95,0.18)]",
     secondary:
       "bg-surface hover:bg-raised text-ink border border-hairline hover:border-[var(--border-strong)] shadow-[var(--shadow-card)]",
     outline:
@@ -79,6 +84,53 @@ export const Button: React.FC<ButtonProps> = ({
   );
 };
 
+export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  label?: string;
+  error?: string;
+  leftIcon?: React.ReactNode;
+  rightSlot?: React.ReactNode;
+}
+
+export const Input: React.FC<InputProps> = ({
+  label,
+  error,
+  leftIcon,
+  rightSlot,
+  id,
+  className = "",
+  ...props
+}) => {
+  return (
+    <div className="space-y-1.5">
+      {label && (
+        <label htmlFor={id} className="text-xs font-medium text-ink block">
+          {label}
+        </label>
+      )}
+      <div className="relative flex items-center">
+        {leftIcon && (
+          <span className="absolute left-3.5 text-ink-muted pointer-events-none flex items-center">
+            {leftIcon}
+          </span>
+        )}
+        <input
+          id={id}
+          className={`w-full h-10 bg-surface border rounded-lg text-[13px] text-ink placeholder-ink-muted outline-none transition-colors ${
+            error
+              ? "border-[var(--danger)] focus:border-[var(--danger)]"
+              : "border-hairline focus:border-accent-secondary"
+          } ${leftIcon ? "pl-10" : "px-3.5"} ${rightSlot ? "pr-10" : "pr-3.5"} ${className}`}
+          {...props}
+        />
+        {rightSlot && (
+          <span className="absolute right-2.5 flex items-center">{rightSlot}</span>
+        )}
+      </div>
+      {error && <p className="text-[11px] text-[var(--danger)]">{error}</p>}
+    </div>
+  );
+};
+
 export const Card: React.FC<{
   children: React.ReactNode;
   className?: string;
@@ -87,7 +139,7 @@ export const Card: React.FC<{
 }> = ({ children, className = "", interactive = false, onClick }) => (
   <div
     onClick={onClick}
-    className={`bg-surface border border-hairline rounded-xl shadow-[var(--shadow-card)] transition-[background-color,border-color] duration-150 ease-editorial ${
+    className={`bg-surface border border-hairline rounded-xl shadow-[var(--shadow-card)] transition-[background-color,border-color,box-shadow] duration-150 ease-editorial ${
       interactive
         ? "hover:border-[var(--border-strong)] hover:bg-raised/40 cursor-pointer"
         : ""
@@ -104,16 +156,16 @@ export const Badge: React.FC<{
 }> = ({ children, variant = "neutral", className = "" }) => {
   const styles = {
     neutral: "bg-raised text-ink-secondary border-hairline",
-    indigo: "bg-accent-soft text-accent-ink border-accent/20",
+    indigo: "bg-accent-soft text-accent-ink border-accent-secondary/25",
     emerald: "bg-[var(--positive-soft)] text-[var(--positive)] border-[var(--positive)]/20",
-    cyan: "bg-accent-soft text-accent-ink border-accent/20",
+    cyan: "bg-accent-soft text-accent-ink border-accent-secondary/25",
     amber: "bg-[var(--warning-soft)] text-[var(--warning)] border-[var(--warning)]/20",
     rose: "bg-[var(--danger-soft)] text-[var(--danger)] border-[var(--danger)]/20"
   };
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium border ${styles[variant]} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${styles[variant]} ${className}`}
     >
       {children}
     </span>
@@ -137,17 +189,17 @@ export const StatusBadge: React.FC<{ status: DocumentStatus | string; showBacken
   const normalized = normalizeDocStatus(status);
   const config: Record<
     NormalizedDocState,
-    { variant: "indigo" | "emerald" | "amber" | "rose" | "neutral"; dot: string; pulse?: boolean }
+    { variant: "indigo" | "emerald" | "amber" | "rose" | "neutral"; dot: string; label: string; pulse?: boolean }
   > = {
-    Uploading: { variant: "indigo", dot: "bg-accent", pulse: true },
-    Processing: { variant: "amber", dot: "bg-[var(--warning)]", pulse: true },
-    Indexing: { variant: "indigo", dot: "bg-accent", pulse: true },
-    Ready: { variant: "emerald", dot: "bg-[var(--positive)]" },
-    Failed: { variant: "rose", dot: "bg-[var(--danger)]" }
+    Uploading: { variant: "indigo", dot: "bg-accent-secondary", label: "Uploaded", pulse: true },
+    Processing: { variant: "amber", dot: "bg-[var(--warning)]", label: "Processing", pulse: true },
+    Indexing: { variant: "indigo", dot: "bg-accent-secondary", label: "Processing", pulse: true },
+    Ready: { variant: "emerald", dot: "bg-[var(--positive)]", label: "Ready" },
+    Failed: { variant: "rose", dot: "bg-[var(--danger)]", label: "Failed" }
   };
 
   const c = config[normalized];
-  const label = showBackendStage && status !== normalized ? `${normalized} (${status})` : normalized;
+  const label = showBackendStage && status !== c.label ? `${c.label} (${status})` : c.label;
 
   return (
     <Badge variant={c.variant}>
@@ -164,14 +216,14 @@ export const FileTypeBadge: React.FC<{ fileType: string }> = ({ fileType }) => {
   const ext = (fileType || "doc").toLowerCase();
   const styles: Record<string, string> = {
     pdf: "bg-[var(--danger-soft)] text-[var(--danger)] border-[var(--danger)]/20",
-    docx: "bg-accent-soft text-accent-ink border-accent/20",
-    doc: "bg-accent-soft text-accent-ink border-accent/20",
+    docx: "bg-accent-soft text-accent-ink border-accent-secondary/25",
+    doc: "bg-accent-soft text-accent-ink border-accent-secondary/25",
     txt: "bg-raised text-ink-secondary border-hairline"
   };
 
   return (
     <span
-      className={`inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[10px] font-mono font-medium uppercase border ${
+      className={`inline-flex items-center justify-center w-9 h-9 rounded-lg text-[10px] font-mono font-semibold uppercase border shrink-0 ${
         styles[ext] || styles.txt
       }`}
     >
@@ -276,9 +328,9 @@ export const CommandPalette: React.FC<{
     { id: "library", label: "My Documents", meta: "Browse and manage files", icon: FolderOpen },
     { id: "chat", label: "AI Assistant", meta: "Ask citation-backed questions", icon: MessageSquare },
     { id: "search", label: "Semantic Search", meta: "Search across indexed passages", icon: Search },
-    { id: "collections", label: "Collections & Workflows", meta: "Summarize, compare, and organize", icon: Layers },
+    { id: "collections", label: "Collections & Summaries", meta: "Summarize, compare, and organize", icon: Layers },
     { id: "upload", label: "Upload Documents", meta: "Add PDF, DOCX, or TXT files", icon: Upload },
-    { id: "settings", label: "Settings", meta: "Models, ingestion, and theme", icon: Settings }
+    { id: "settings", label: "Settings", meta: "Models, ingestion, and health", icon: Settings }
   ];
 
   const q = query.trim().toLowerCase();
@@ -306,10 +358,11 @@ export const CommandPalette: React.FC<{
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to page, command, or document..."
+            placeholder="Search documents or jump to view..."
             className="w-full bg-transparent text-sm text-ink placeholder-ink-muted focus:outline-none"
           />
           <button
+            type="button"
             onClick={onClose}
             className="px-1.5 py-0.5 text-[11px] font-mono text-ink-muted hover:text-ink bg-raised border border-hairline rounded"
           >
@@ -327,6 +380,7 @@ export const CommandPalette: React.FC<{
                 const Icon = act.icon;
                 return (
                   <button
+                    type="button"
                     key={act.id}
                     onClick={() => {
                       onSelectAction(act.id);
@@ -353,6 +407,7 @@ export const CommandPalette: React.FC<{
               </div>
               {filteredDocs.map((doc) => (
                 <button
+                  type="button"
                   key={doc.id}
                   onClick={() => {
                     onSelectDoc(doc.id);

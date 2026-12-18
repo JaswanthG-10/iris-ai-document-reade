@@ -35,6 +35,7 @@ import { ConfirmModal } from "../components/ui/ConfirmModal";
 
 interface CollectionsPageProps {
   documents: Document[];
+  initialSubTab?: StudioTab;
   onSelectDoc: (docId: number) => void;
   onOpenUpload: (defaultCollectionId?: string) => void;
   onSelectPrompt: (promptQuery: string, docIds?: number[]) => void;
@@ -44,6 +45,7 @@ type StudioTab = "collections" | "summarize" | "compare" | "workflows";
 
 export const CollectionsPage: React.FC<CollectionsPageProps> = ({
   documents,
+  initialSubTab = "collections",
   onSelectDoc,
   onOpenUpload,
   onSelectPrompt
@@ -51,7 +53,11 @@ export const CollectionsPage: React.FC<CollectionsPageProps> = ({
   const { collections, docCollections, createCollection, deleteCollection } = useCollections();
   const { toast } = useToast();
 
-  const [activeSubTab, setActiveSubTab] = useState<StudioTab>("collections");
+  const [activeSubTab, setActiveSubTab] = useState<StudioTab>(initialSubTab);
+
+  React.useEffect(() => {
+    setActiveSubTab(initialSubTab);
+  }, [initialSubTab]);
 
   // Collections State
   const [selectedColId, setSelectedColId] = useState<string>(collections[0]?.id || "");
