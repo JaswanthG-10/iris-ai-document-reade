@@ -18,8 +18,8 @@ import {
   PhoneCall,
   Search
 } from "lucide-react";
-import { chatApi } from "../services/api";
-import type { Document, Message, Collection } from "../types";
+import { chatApi, docApi } from "../services/api";
+import type { Document, Message, Collection, DocumentSummaryResponse, SummaryStyle } from "../types";
 import { useCollections } from "../context/CollectionsContext";
 import { useToast } from "../context/ToastContext";
 import {
@@ -27,7 +27,8 @@ import {
   Card,
   FileTypeBadge,
   StatusBadge,
-  EmptyStateBlock
+  EmptyStateBlock,
+  ErrorStateBlock
 } from "../components/ui/DesignSystem";
 import { RAGSummaryReport } from "../components/ui/RAGSummaryReport";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
@@ -63,11 +64,10 @@ export const CollectionsPage: React.FC<CollectionsPageProps> = ({
   // Summarization Studio State
   const readyDocs = useMemo(() => documents.filter((d) => d.status === "Ready"), [documents]);
   const [summaryDocId, setSummaryDocId] = useState<string>("all");
-  const [summaryStyle, setSummaryStyle] = useState<
-    "Executive" | "Bullet" | "Academic" | "Business" | "One-line"
-  >("Executive");
+  const [summaryStyle, setSummaryStyle] = useState<SummaryStyle>("Executive");
   const [summarizing, setSummarizing] = useState(false);
-  const [summaryResult, setSummaryResult] = useState<Message | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [summaryResult, setSummaryResult] = useState<DocumentSummaryResponse | null>(null);
 
   // Comparison State
   const [compareDocIds, setCompareDocIds] = useState<number[]>([]);
@@ -115,31 +115,22 @@ export const CollectionsPage: React.FC<CollectionsPageProps> = ({
   const handleRunSummarization = async () => {
     if (readyDocs.length === 0 || summarizing) return;
     setSummarizing(true);
+    setSummaryError(null);
     setSummaryResult(null);
 
-    const stylePromptMap: Record<typeof summaryStyle, string> = {
-      Executive: "Provide a comprehensive executive summary highlighting core findings and takeaways.",
-      Bullet: "Summarize the key points in a structured bullet-point breakdown.",
-      Academic: "Provide an academic summary detailing methodology, evidence, and conclusions.",
-      Business: "Provide a business briefing covering operational metrics, risks, and outcomes.",
-      "One-line": "Provide a one-line executive summary capturing the core thesis."
-    };
-
     try {
-      const docScope = summaryDocId === "all" ? undefined : [Number(summaryDocId)];
-      const docName =
+      const report =
         summaryDocId === "all"
-          ? "Workspace Corpus"
-          : readyDocs.find((d) => d.id === Number(summaryDocId))?.display_name || "Document";
-
-      const conv = await chatApi.createConversation(`Summary: ${docName}`);
-      const reply = await chatApi.submitQuestion(conv.id, stylePromptMap[summaryStyle], docScope);
-      setSummaryResult(reply);
+          ? await docApi.summarizeMany(undefined, summaryStyle)
+          : await docApi.summarize(Number(summaryDocId), summaryStyle);
+      setSummaryResult(report);
     } catch (err: any) {
+      const msg = err?.message || "Summarization failed. Verify backend and Gemini API key.";
+      setSummaryError(msg);
       toast({
         variant: "error",
         title: "Summarization failed",
-        description: err?.message || "Please verify backend connection."
+        description: msg
       });
     } finally {
       setSummarizing(false);
@@ -570,23 +561,27 @@ export const CollectionsPage: React.FC<CollectionsPageProps> = ({
                 actionLabel="Upload Documents"
                 onAction={() => onOpenUpload()}
               />
+            ) : summarizing ? (
+              <Card className="p-10 text-center space-y-3">
+                <div className="w-8 h-8 border-2 border-hairline border-t-accent rounded-full animate-spin mx-auto" />
+                <div className="space-y-1 max-w-sm mx-auto">
+                  <h3 className="text-sm font-semibold text-ink">Running hierarchical map-reduce summary</h3>
+                  <p className="text-xs text-ink-secondary">
+                    Processing all indexed document chunks in batches and validating page citations...
+                  </p>
+                </div>
+              </Card>
+            ) : summaryError ? (
+              <ErrorStateBlock
+                title="Summarization failed"
+                message={summaryError}
+                onRetry={handleRunSummarization}
+              />
             ) : summaryResult ? (
               <Card className="p-5 space-y-4">
                 <RAGSummaryReport
-                  summaryData={{
-                    summary: summaryResult.content,
-                    summary_type: summaryStyle,
-                    key_takeaways: summaryResult.sources?.map(
-                      (s) =>
-                        `Page ${s.page_number ?? 1}: "${s.supporting_excerpt.slice(0, 140)}..."`
-                    )
-                  }}
-                  docTitle={
-                    summaryDocId === "all"
-                      ? "Workspace Summary"
-                      : readyDocs.find((d) => d.id === Number(summaryDocId))?.display_name ||
-                        "Document Summary"
-                  }
+                  report={summaryResult}
+                  onSelectDoc={onSelectDoc}
                 />
               </Card>
             ) : (
@@ -597,7 +592,7 @@ export const CollectionsPage: React.FC<CollectionsPageProps> = ({
                 <div className="space-y-1 max-w-sm mx-auto">
                   <h3 className="text-sm font-semibold text-ink">Ready to summarize</h3>
                   <p className="text-xs text-ink-secondary">
-                    Choose a document and summary style on the left, then click Generate summary to synthesize grounded takeaways.
+                    Choose a document and summary style on the left, then click Generate summary to run full-document map-reduce synthesis.
                   </p>
                 </div>
               </Card>

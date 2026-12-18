@@ -210,6 +210,7 @@ const AppContent: React.FC = () => {
                   onBack={() => setSelectedDocId(null)}
                   onOpenChatWithDoc={(docId, query) => handleNavigateToChat(query, [docId])}
                   onDeleteDoc={handleRequestDeleteDoc}
+                  onDocumentUpdated={fetchDocuments}
                 />
               ) : activeTab === "dashboard" ? (
                 <DashboardPage

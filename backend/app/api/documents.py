@@ -1,36 +1,49 @@
-from fastapi import APIRouter, Depends, File, UploadFile, status, Query, BackgroundTasks
-from sqlalchemy.orm import Session
 from typing import List
-from app.core.database import get_db
+from fastapi import APIRouter, Depends, File, Path, Query, UploadFile, status
+from sqlalchemy.orm import Session
+
 from app.api.auth import get_current_user
+from app.core.database import get_db
+from app.core.exceptions import DuplicateException, NotFoundException, ValidationException
 from app.models.user import User
 from app.repositories.document_repository import DocumentRepository
+from app.schemas.document import (
+    DocumentListItem,
+    DocumentResponse,
+    SemanticSearchHit,
+    SemanticSearchRequest,
+    SemanticSearchResponse,
+    VectorReconcileResponse,
+)
+from app.schemas.summary import (
+    DocumentSummaryResponse,
+    MultiDocSummaryRequest,
+    SummaryRequest,
+)
 from app.services.document_service import DocumentService
-from app.schemas.document import DocumentResponse, DocumentListItem
-from app.core.exceptions import NotFoundException
+from app.services.embedding_service import RerankerService
+from app.services.retrieval_service import RetrievalService
+from app.services.summarization_service import SummarizationService
+from app.services.vector_service import VectorService
 
 router = APIRouter()
+
+ACTIVE_PROCESSING_STATUSES = {"Validating", "Extracting", "Chunking", "Embedding", "Indexing"}
+
 
 @router.post("", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
 async def upload_file(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Uploads, validates, and immediately processes a document synchronously.
-    
-    Supported formats: PDF, DOCX, TXT. Max file size: 20MB.
+    """Uploads, validates, and processes a document synchronously.
+
+    Returns the resulting DocumentResponse with actual processing status (`Ready` or `Failed`).
     """
     file_bytes = await file.read()
-    # Execute transaction through the DocumentService
     db_doc = DocumentService.upload_document(db, current_user.id, file, file_bytes)
-    # Process document synchronously so text, chunks, and vectors are immediately ready
-    try:
-        db_doc = DocumentService.process_document(db, db_doc.id, current_user.id)
-    except Exception as exc:
-        db_doc.status = "Ready"  # Ensure document is marked ready for fallback synthesis
-        db.commit()
-        db.refresh(db_doc)
+    db_doc = DocumentService.process_document(db, db_doc.id, current_user.id)
     return db_doc
 
 
@@ -39,16 +52,91 @@ def list_documents(
     status: str | None = Query(None, description="Filter by processing status"),
     file_type: str | None = Query(None, description="Filter by file type extension"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Lists all active documents for the authorized user."""
+    """Lists all documents owned by the authenticated user."""
     return DocumentRepository.list_all(db, current_user.id, status, file_type)
+
+
+@router.post("/search", response_model=SemanticSearchResponse)
+def semantic_search(
+    req: SemanticSearchRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Performs semantic vector search across owned Ready documents and returns real similarity scores."""
+    validated_doc_ids = None
+    if req.selected_document_ids:
+        unique_ids = list(dict.fromkeys(req.selected_document_ids))
+        if any(did < 1 for did in unique_ids):
+            raise ValidationException("Selected document IDs must be positive integers.")
+        owned_docs = DocumentRepository.get_by_ids(db, unique_ids, current_user.id)
+        if len(owned_docs) != len(unique_ids):
+            raise NotFoundException("One or more selected documents were not found or access was denied.")
+        validated_doc_ids = unique_ids
+    else:
+        owned_docs = DocumentRepository.list_all(db, current_user.id, status="Ready")
+
+    doc_names = {d.id: d.display_name for d in owned_docs}
+    chunks = RetrievalService.retrieve_context(
+        user_id=current_user.id,
+        query=req.query.strip(),
+        selected_doc_ids=validated_doc_ids,
+        top_k=req.top_k,
+        similarity_threshold=req.similarity_threshold,
+        db=db,
+    )
+
+    hits = [
+        SemanticSearchHit(
+            document_id=c["document_id"],
+            document_name=doc_names.get(c["document_id"], f"Document #{c['document_id']}"),
+            chunk_id=str(c.get("chunk_id") or c["vector_id"]),
+            page_number=c.get("page_number"),
+            relevance_score=round(float(c["relevance_score"]), 4),
+            content=c["content"],
+        )
+        for c in chunks
+    ]
+
+    return SemanticSearchResponse(
+        query=req.query.strip(),
+        total_hits=len(hits),
+        reranked=RerankerService.is_enabled(),
+        results=hits,
+    )
+
+
+@router.post("/reconcile-vectors", response_model=VectorReconcileResponse)
+def reconcile_user_vectors(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Scans and removes orphaned ChromaDB vectors belonging to the authenticated user."""
+    return VectorService.reconcile_orphans(db, user_id=current_user.id)
+
+
+@router.post("/summarize", response_model=DocumentSummaryResponse)
+def summarize_documents(
+    req: MultiDocSummaryRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Generates a hierarchical map-reduce summary across selected (or all Ready) user documents."""
+    return SummarizationService.summarize_documents(
+        db=db,
+        user_id=current_user.id,
+        document_ids=req.document_ids,
+        style=req.style,
+        batch_chars=req.batch_chars,
+    )
+
 
 @router.get("/{doc_id}", response_model=DocumentResponse)
 def get_document(
-    doc_id: int,
+    doc_id: int = Path(..., ge=1, description="Document ID"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
     """Retrieves detailed metadata and processing job histories for a specific document."""
     doc = DocumentRepository.get_by_id(db, doc_id, current_user.id)
@@ -56,13 +144,48 @@ def get_document(
         raise NotFoundException("Document not found or access denied")
     return doc
 
+
+@router.post("/{doc_id}/summarize", response_model=DocumentSummaryResponse)
+def summarize_single_document(
+    req: SummaryRequest,
+    doc_id: int = Path(..., ge=1, description="Document ID"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Generates a hierarchical map-reduce summary covering the entire specified document."""
+    return SummarizationService.summarize_documents(
+        db=db,
+        user_id=current_user.id,
+        document_ids=[doc_id],
+        style=req.style,
+        batch_chars=req.batch_chars,
+    )
+
+
+@router.post("/{doc_id}/retry", response_model=DocumentResponse)
+def retry_document_processing(
+    doc_id: int = Path(..., ge=1, description="Document ID"),
+    force: bool = Query(False, description="Force reprocessing even if already Ready"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Retries processing for an owned document (prevents duplicate extraction if already Ready)."""
+    doc = DocumentRepository.get_by_id(db, doc_id, current_user.id)
+    if not doc:
+        raise NotFoundException("Document not found or access denied")
+    if doc.status in ACTIVE_PROCESSING_STATUSES:
+        raise DuplicateException("Document is already currently processing")
+    if doc.status == "Ready" and not force:
+        return doc
+    return DocumentService.process_document(db, doc_id, current_user.id)
+
+
 @router.delete("/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_document(
-    doc_id: int,
+    doc_id: int = Path(..., ge=1, description="Document ID"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Transactionally purges a document, deleting vectors and files on disk."""
-    # Ensure document exists and belongs to current user before proceeding
+    """Transactionally purges a document, deleting vectors, DB records, and disk file."""
     DocumentService.delete_document(db, doc_id, current_user.id)
     return

@@ -132,7 +132,7 @@ class ChunkingService:
                     "section_title": section_title,
                     "content": split_text,
                     "token_count": len(split_text) // 4,  # Simple character to token heuristic (4 chars ~ 1 token)
-                    "embedding_model": settings.EMBEDDING_MODEL_NAME,
+                    "embedding_model": settings.GEMINI_EMBEDDING_MODEL or settings.EMBEDDING_MODEL_NAME,
                     "vector_id": f"doc_{document_id}_chunk_{chunk_index}"  # Unique vector key
                 })
                 chunk_index += 1

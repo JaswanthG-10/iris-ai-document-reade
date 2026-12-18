@@ -9,8 +9,10 @@ import {
   Eye,
   FolderOpen,
   FileSearch,
-  Filter
+  Filter,
+  RotateCcw
 } from "lucide-react";
+import { docApi } from "../services/api";
 import {
   Button,
   Card,
@@ -54,6 +56,33 @@ export const DocumentLibraryPage: React.FC<DocumentLibraryPageProps> = ({
   const [collectionFilter, setCollectionFilter] = useState<string>("All");
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "name" | "size">("newest");
+  const [retryingDocId, setRetryingDocId] = useState<number | null>(null);
+
+  const handleRetryDoc = async (doc: Document) => {
+    if (retryingDocId !== null) return;
+    setRetryingDocId(doc.id);
+    try {
+      const updated = await docApi.retry(doc.id);
+      if (onRetry) onRetry();
+      if (updated.status === "Ready") {
+        toast({ variant: "success", title: "Document processed", description: doc.display_name });
+      } else {
+        toast({
+          variant: "error",
+          title: "Retry failed",
+          description: updated.error_message || "Document processing failed."
+        });
+      }
+    } catch (err: any) {
+      toast({
+        variant: "error",
+        title: "Retry failed",
+        description: err?.message || "Could not reprocess document."
+      });
+    } finally {
+      setRetryingDocId(null);
+    }
+  };
 
   const availableTypes = useMemo(() => {
     const set = new Set(documents.map((d) => (d.file_type || "").toUpperCase()).filter(Boolean));
@@ -393,6 +422,24 @@ export const DocumentLibraryPage: React.FC<DocumentLibraryPageProps> = ({
 
                       <td className="py-3.5 px-5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
+                          {normalizeDocStatus(doc.status) === "Failed" && (
+                            <button
+                              type="button"
+                              disabled={retryingDocId === doc.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRetryDoc(doc);
+                              }}
+                              aria-label={`Retry ${doc.display_name}`}
+                              title="Retry processing"
+                              className="p-1.5 rounded-md text-accent hover:bg-accent-soft transition-colors disabled:opacity-40"
+                            >
+                              <RotateCcw
+                                className={`w-4 h-4 ${retryingDocId === doc.id ? "animate-spin" : ""}`}
+                                strokeWidth={1.5}
+                              />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={(e) => {

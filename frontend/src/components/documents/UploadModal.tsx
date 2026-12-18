@@ -7,7 +7,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
-  FolderPlus
+  FolderPlus,
+  RotateCcw
 } from "lucide-react";
 import { docApi } from "../../services/api";
 import { useCollections } from "../../context/CollectionsContext";
@@ -24,7 +25,9 @@ interface UploadModalProps {
 interface QueuedFile {
   id: string;
   file: File;
-  stage: "Queued" | "Uploading" | "Processing" | "Indexing" | "Ready" | "Failed";
+  docId?: number;
+  stage: "Queued" | "Processing" | "Ready" | "Failed";
+  statusLabel?: string;
   error?: string;
 }
 
@@ -42,6 +45,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   const [queue, setQueue] = useState<QueuedFile[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     setSelectedCollectionId(defaultCollectionId || "");
@@ -52,6 +56,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       setQueue([]);
       setDragActive(false);
       setIsUploading(false);
+      submittingRef.current = false;
     }
   }, [isOpen]);
 
@@ -76,76 +81,152 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     }
   };
 
-  const handleFiles = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0 || isUploading) return;
+  const processItem = async (item: QueuedFile, useRetry = false): Promise<boolean> => {
+    setQueue((prev) =>
+      prev.map((q) =>
+        q.id === item.id
+          ? {
+              ...q,
+              stage: "Processing",
+              statusLabel: useRetry ? "Retrying pipeline..." : "Uploading & indexing...",
+              error: undefined
+            }
+          : q
+      )
+    );
 
-    const files = Array.from(fileList);
-    const initialQueue: QueuedFile[] = files.map((file, idx) => ({
+    try {
+      const resultDoc =
+        useRetry && item.docId
+          ? await docApi.retry(item.docId)
+          : await docApi.upload(item.file);
+
+      if (selectedCollectionId) {
+        assignDocToCollection(resultDoc.id, selectedCollectionId);
+      }
+
+      if (resultDoc.status === "Ready") {
+        setQueue((prev) =>
+          prev.map((q) =>
+            q.id === item.id
+              ? {
+                  ...q,
+                  docId: resultDoc.id,
+                  stage: "Ready",
+                  statusLabel: `Ready (${resultDoc.page_count} ${resultDoc.page_count === 1 ? "page" : "pages"})`,
+                  error: undefined
+                }
+              : q
+          )
+        );
+        return true;
+      }
+
+      const failedStage = resultDoc.jobs?.find((j) => j.status === "Failed")?.stage;
+      const errText =
+        resultDoc.error_message ||
+        (failedStage ? `Processing failed at stage: ${failedStage}` : `Document status: ${resultDoc.status}`);
+
+      setQueue((prev) =>
+        prev.map((q) =>
+          q.id === item.id
+            ? {
+                ...q,
+                docId: resultDoc.id,
+                stage: "Failed",
+                statusLabel: failedStage ? `Failed (${failedStage})` : "Failed",
+                error: errText
+              }
+            : q
+        )
+      );
+      return false;
+    } catch (err: any) {
+      const message = err?.message || "Upload failed. Check file format, size, and server status.";
+      setQueue((prev) =>
+        prev.map((q) =>
+          q.id === item.id
+            ? { ...q, stage: "Failed", statusLabel: "Failed", error: message }
+            : q
+        )
+      );
+      return false;
+    }
+  };
+
+  const handleFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0 || isUploading || submittingRef.current) return;
+
+    submittingRef.current = true;
+    const rawFiles = Array.from(fileList);
+    // Deduplicate within the dropped batch by filename + size
+    const seenKeys = new Set<string>();
+    const uniqueFiles = rawFiles.filter((f) => {
+      const key = `${f.name}:${f.size}`;
+      if (seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      return true;
+    });
+
+    const initialQueue: QueuedFile[] = uniqueFiles.map((file, idx) => ({
       id: `${Date.now()}-${idx}-${file.name}`,
       file,
-      stage: "Queued"
+      stage: "Queued",
+      statusLabel: "Queued"
     }));
 
     setQueue(initialQueue);
     setIsUploading(true);
 
     let successCount = 0;
+    let savedAnyRecord = false;
 
     for (const item of initialQueue) {
-      setQueue((prev) =>
-        prev.map((q) => (q.id === item.id ? { ...q, stage: "Uploading" } : q))
-      );
-
-      // Visual stage progression while synchronous backend pipeline extracts, chunks, and embeds
-      const stageTimer1 = setTimeout(() => {
-        setQueue((prev) =>
-          prev.map((q) => (q.id === item.id && q.stage === "Uploading" ? { ...q, stage: "Processing" } : q))
-        );
-      }, 600);
-      const stageTimer2 = setTimeout(() => {
-        setQueue((prev) =>
-          prev.map((q) => (q.id === item.id && q.stage === "Processing" ? { ...q, stage: "Indexing" } : q))
-        );
-      }, 1500);
-
-      try {
-        const uploadedDoc = await docApi.upload(item.file);
-        clearTimeout(stageTimer1);
-        clearTimeout(stageTimer2);
-
-        if (selectedCollectionId) {
-          assignDocToCollection(uploadedDoc.id, selectedCollectionId);
-        }
-
-        setQueue((prev) =>
-          prev.map((q) => (q.id === item.id ? { ...q, stage: "Ready" } : q))
-        );
-        successCount += 1;
-      } catch (err: any) {
-        clearTimeout(stageTimer1);
-        clearTimeout(stageTimer2);
-        const message = err?.message || "Upload failed. Check file format and size.";
-        setQueue((prev) =>
-          prev.map((q) => (q.id === item.id ? { ...q, stage: "Failed", error: message } : q))
-        );
-      }
+      const ok = await processItem(item, false);
+      if (ok) successCount += 1;
+      savedAnyRecord = true;
     }
 
     setIsUploading(false);
+    submittingRef.current = false;
 
-    if (successCount > 0) {
+    if (savedAnyRecord) {
+      onUploadSuccess();
+    }
+
+    if (successCount === initialQueue.length) {
       toast({
         variant: "success",
         title: `${successCount} ${successCount === 1 ? "document" : "documents"} indexed`,
-        description: "Text extraction and vector embeddings are ready for search and Q&A."
+        description: "Extraction, chunking, and vector indexing completed."
       });
-      onUploadSuccess();
+    } else if (successCount > 0) {
+      toast({
+        variant: "info",
+        title: `${successCount} of ${initialQueue.length} documents ready`,
+        description: "Some documents failed processing. Inspect errors below."
+      });
     } else {
       toast({
         variant: "error",
-        title: "Upload failed",
-        description: "Review the file errors below and try again."
+        title: "Document processing failed",
+        description: "Review the error details below and retry when ready."
       });
+    }
+  };
+
+  const handleRetryItem = async (item: QueuedFile) => {
+    if (isUploading || submittingRef.current) return;
+    submittingRef.current = true;
+    setIsUploading(true);
+    const ok = await processItem(item, Boolean(item.docId));
+    setIsUploading(false);
+    submittingRef.current = false;
+    onUploadSuccess();
+    if (ok) {
+      toast({ variant: "success", title: "Document processed", description: item.file.name });
+    } else {
+      toast({ variant: "error", title: "Retry failed", description: item.file.name });
     }
   };
 
@@ -210,7 +291,6 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
           {/* Body */}
           <div className="p-6 space-y-5 overflow-y-auto">
-            {/* Optional Collection Assignment */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-canvas border border-hairline">
               <label
                 htmlFor="upload-collection-select"
@@ -235,7 +315,6 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               </select>
             </div>
 
-            {/* Dropzone */}
             <div
               onDragEnter={handleDrag}
               onDragOver={handleDrag}
@@ -244,7 +323,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               onClick={() => !isUploading && fileInputRef.current?.click()}
               className={`border border-dashed rounded-xl p-8 flex flex-col items-center justify-center text-center transition-colors duration-150 ${
                 isUploading
-                  ? "border-hairline bg-canvas/50 cursor-default"
+                  ? "border-hairline bg-canvas/50 cursor-not-allowed opacity-70"
                   : dragActive
                     ? "border-accent bg-accent-soft cursor-pointer"
                     : "border-[var(--border-strong)] bg-canvas hover:bg-raised/50 cursor-pointer"
@@ -254,6 +333,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 ref={fileInputRef}
                 type="file"
                 multiple
+                disabled={isUploading}
                 className="hidden"
                 accept=".pdf,.docx,.txt"
                 onChange={handleChange}
@@ -266,17 +346,16 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 Drop files here, or <span className="text-accent">browse from computer</span>
               </p>
               <p className="text-xs text-ink-muted mt-1">
-                Files are automatically extracted, chunked, and indexed in ChromaDB
+                Files are extracted, chunked, embedded, and indexed in ChromaDB
               </p>
             </div>
 
-            {/* Upload Queue */}
             {queue.length > 0 && (
               <div className="space-y-2">
                 <div className="text-xs font-medium text-ink-secondary flex items-center justify-between">
                   <span>Upload queue ({queue.length})</span>
                   {isUploading && (
-                    <span className="text-[11px] font-mono text-accent">Processing pipeline active</span>
+                    <span className="text-[11px] font-mono text-accent">Running backend pipeline...</span>
                   )}
                 </div>
 
@@ -284,10 +363,8 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   {queue.map((item) => {
                     const ext = item.file.name.split(".").pop() || "file";
                     const progressMap: Record<QueuedFile["stage"], number> = {
-                      Queued: 5,
-                      Uploading: 30,
-                      Processing: 65,
-                      Indexing: 88,
+                      Queued: 10,
+                      Processing: 55,
                       Ready: 100,
                       Failed: 100
                     };
@@ -307,27 +384,37 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0 text-xs font-medium">
+                          <div className="flex items-center gap-2 shrink-0 text-xs font-medium">
                             {item.stage === "Ready" ? (
                               <span className="inline-flex items-center gap-1 text-[var(--positive)]">
                                 <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                                Ready
+                                {item.statusLabel || "Ready"}
                               </span>
                             ) : item.stage === "Failed" ? (
-                              <span className="inline-flex items-center gap-1 text-[var(--danger)]">
-                                <AlertCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
-                                Failed
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="inline-flex items-center gap-1 text-[var(--danger)]">
+                                  <AlertCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
+                                  {item.statusLabel || "Failed"}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={isUploading}
+                                  onClick={() => handleRetryItem(item)}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface border border-hairline hover:border-accent text-[11px] text-ink disabled:opacity-50"
+                                >
+                                  <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
+                                  <span>Retry</span>
+                                </button>
+                              </div>
                             ) : (
                               <span className="inline-flex items-center gap-1.5 text-accent">
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.75} />
-                                {item.stage}
+                                {item.statusLabel || item.stage}
                               </span>
                             )}
                           </div>
                         </div>
 
-                        {/* Progress bar */}
                         <div className="w-full h-1 bg-raised rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all duration-300 ${
@@ -354,7 +441,6 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             )}
           </div>
 
-          {/* Footer */}
           <div className="px-6 py-3.5 border-t border-hairline bg-canvas/60 flex items-center justify-between gap-3">
             <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
               <FileText className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -363,11 +449,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
             <div className="flex items-center gap-2">
               {allDone && hasFailures && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setQueue([])}
-                >
+                <Button variant="secondary" size="sm" onClick={() => setQueue([])}>
                   Clear queue
                 </Button>
               )}

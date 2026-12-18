@@ -1,36 +1,15 @@
 from contextlib import asynccontextmanager
 
-try:
-    from fastapi import FastAPI, Request, status
-    from fastapi.exceptions import RequestValidationError
-    from fastapi.middleware.cors import CORSMiddleware
-    from fastapi.responses import JSONResponse
-except Exception:  # pragma: no cover - fallback for linters/IDE when fastapi is not installed
-    # Lightweight fallbacks so static analyzers or environments without FastAPI don't error.
-    from typing import Any
-
-    class FastAPI:  # type: ignore
-        def __init__(self, *args, **kwargs):
-            pass
-
-    Request = Any
-    RequestValidationError = Exception
-    CORSMiddleware = object
-
-    class status:  # type: ignore
-        HTTP_422_UNPROCESSABLE_ENTITY = 422
-        HTTP_500_INTERNAL_SERVER_ERROR = 500
-
-    class JSONResponse:  # type: ignore
-        def __init__(self, *args, **kwargs):
-            pass
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.database import engine
-from app.core.exceptions import DocuMindException
+from app.core.exceptions import DocuMindException, ProviderException
 from app.core.logging import logger, setup_logging
 from app.models.base import Base
-
 
 setup_logging()
 
@@ -38,6 +17,16 @@ setup_logging()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting Iris AI Platform...")
+
+    if settings.SECRET_KEY == "supersecretkey_change_me_in_production":
+        logger.warning(
+            "SECURITY WARNING: Using default SECRET_KEY. Set a strong SECRET_KEY environment variable in production."
+        )
+    if settings.DATABASE_URL.startswith("sqlite:////tmp") or str(settings.UPLOAD_DIR).startswith("/tmp"):
+        logger.warning(
+            "PERSISTENCE WARNING: Ephemeral /tmp storage detected. Configure external PostgreSQL (DATABASE_URL) "
+            "and persistent vector/object storage for production deployments."
+        )
 
     try:
         Base.metadata.create_all(bind=engine)
@@ -57,10 +46,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+allowed_origins = [
+    origin.strip()
+    for origin in settings.CORS_ORIGINS.split(",")
+    if origin.strip()
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_origin_regex=r"https?://.*\.vercel\.app|https?://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_credentials=True,
     allow_methods=["*"],
@@ -96,7 +90,7 @@ async def validation_exception_handler(
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
-            "error": "Invalid request payload or missing JSON parameters.",
+            "error": "Invalid request payload or parameters.",
             "details": sanitize_error_details(exc.errors()),
         },
     )
@@ -113,9 +107,13 @@ async def documind_exception_handler(
         exc.message,
     )
 
+    payload = {"error": exc.message}
+    if isinstance(exc, ProviderException):
+        payload["provider"] = exc.provider
+
     return JSONResponse(
         status_code=exc.status_code,
-        content={"error": exc.message},
+        content=payload,
     )
 
 
@@ -130,9 +128,13 @@ async def generic_exception_handler(
         exc,
     )
 
+    content = {"error": "Internal server error."}
+    if settings.DEBUG:
+        content["detail"] = str(exc)
+
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content={"error": "Internal server error.", "detail": str(exc)},
+        content=content,
     )
 
 
@@ -145,14 +147,6 @@ def read_root():
     }
 
 
-@app.get("/api/v1/health")
-def basic_health():
-    return {"status": "healthy"}
-
-
-# Import routers after the app and basic routes are created.
-# NOTE: intentionally NOT wrapped in try/except so that a broken router
-# fails loudly with a full traceback instead of silently vanishing.
 from app.api import auth, chat, documents, health
 
 app.include_router(

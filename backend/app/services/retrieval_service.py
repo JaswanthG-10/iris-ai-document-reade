@@ -1,23 +1,28 @@
 import logging
-from typing import List, Dict, Any, Optional
+import re
+from typing import Any, Dict, List, Optional
 
-from app.services.embedding_service import EmbeddingService
+from sqlalchemy.orm import Session
+
+from app.models.document import DocumentChunk
+from app.services.embedding_service import EmbeddingService, RerankerService
 from app.services.vector_service import VectorService
 
 logger = logging.getLogger("documind")
 
 
 class RetrievalService:
-    """
-    Lightweight document retrieval service.
+    """Multi-stage document retrieval service with strict tenant isolation and real similarity scores."""
 
-    Uses:
-    1. Gemini embeddings for query embedding
-    2. ChromaDB/vector similarity for retrieval
-    3. No local CrossEncoder reranking
-
-    This keeps the backend lightweight enough for serverless deployment.
-    """
+    @staticmethod
+    def _lexical_overlap_score(query: str, content: str) -> float:
+        """Computes bounded lexical Jaccard/recall overlap [0.0..0.7] if vector index is missing."""
+        q_tokens = {t for t in re.findall(r"[a-z0-9]{2,}", (query or "").lower())}
+        c_tokens = {t for t in re.findall(r"[a-z0-9]{2,}", (content or "").lower())}
+        if not q_tokens or not c_tokens:
+            return 0.0
+        overlap = len(q_tokens & c_tokens)
+        return round(min(0.7, (overlap / len(q_tokens)) * 0.7), 4)
 
     @classmethod
     def retrieve_context(
@@ -26,174 +31,113 @@ class RetrievalService:
         query: str,
         selected_doc_ids: Optional[List[int]] = None,
         top_k: int = 5,
-        similarity_threshold: float = 0.15
+        similarity_threshold: float = 0.15,
+        db: Optional[Session] = None,
     ) -> List[Dict[str, Any]]:
-        """
-        Retrieve the most relevant document chunks for a query.
+        """Retrieve relevant document chunks using vector similarity and optional explicit reranking."""
+        if not query or not query.strip():
+            return []
 
-        The ranking is based entirely on vector similarity.
-        """
+        logger.info(f"Retrieving context for query (Tenant: {user_id}, Docs: {selected_doc_ids})")
 
-        logger.info(
-            f"Retrieving context for query: '{query}' "
-            f"(Tenant: {user_id})"
-        )
-
-        # ---------------------------------------------------------
-        # 1. Generate query embedding
-        # ---------------------------------------------------------
-        try:
-            query_embedding = EmbeddingService.embed_text(query)
-        except Exception as e:
-            logger.error(
-                f"Query embedding failed: {str(e)}",
-                exc_info=True
-            )
-            raise
-
+        # 1. Generate query embedding (raises ProviderException(provider="embedding") on failure)
+        query_embedding = EmbeddingService.embed_text(query)
         if not query_embedding:
             logger.warning("Empty query embedding returned.")
             return []
 
-        # ---------------------------------------------------------
-        # 2. Vector search
-        # ---------------------------------------------------------
-        try:
+        # 2. Vector search (balanced per-document retrieval for multi-doc queries)
+        candidates: List[Dict[str, Any]] = []
+        if selected_doc_ids and len(selected_doc_ids) > 1:
+            per_doc_k = max(2, min(top_k, 5))
+            seen_vec_ids = set()
+            for doc_id in selected_doc_ids:
+                doc_hits = VectorService.query_chunks(
+                    user_id=user_id,
+                    query_embedding=query_embedding,
+                    selected_doc_ids=[doc_id],
+                    top_k=per_doc_k,
+                )
+                for hit in doc_hits:
+                    if hit["vector_id"] not in seen_vec_ids:
+                        seen_vec_ids.add(hit["vector_id"])
+                        candidates.append(hit)
+        else:
+            candidate_k = max(top_k * 2, 10) if RerankerService.is_enabled() else top_k
             candidates = VectorService.query_chunks(
                 user_id=user_id,
                 query_embedding=query_embedding,
                 selected_doc_ids=selected_doc_ids,
-                top_k=top_k
+                top_k=candidate_k,
             )
-        except Exception as e:
-            logger.error(
-                f"Vector search failed: {str(e)}",
-                exc_info=True
+
+        # Enforce strict selected_doc_ids filter
+        if selected_doc_ids:
+            allowed_set = set(selected_doc_ids)
+            candidates = [c for c in candidates if c.get("document_id") in allowed_set]
+
+        # 3. Lexical SQL fallback ONLY when vector store returned 0 rows (e.g. out-of-sync index),
+        # strictly enforcing user_id ownership and honest lexical similarity scoring.
+        if not candidates and db is not None:
+            query_filter = [DocumentChunk.user_id == user_id]
+            if selected_doc_ids:
+                query_filter.append(DocumentChunk.document_id.in_(selected_doc_ids))
+            sql_chunks = (
+                db.query(DocumentChunk)
+                .filter(*query_filter)
+                .order_by(DocumentChunk.chunk_index.asc())
+                .limit(50)
+                .all()
             )
-            raise
-
-        is_summary_query = any(w in query.lower() for w in ["summary", "summarize", "overview", "briefing", "extract", "explain"])
-
-        if selected_doc_ids and len(selected_doc_ids) > 0:
-            candidates = [c for c in candidates if c.get("document_id") in selected_doc_ids]
-
-        if not candidates or is_summary_query:
-            logger.info("Fetching SQL DocumentChunk fallback to ensure comprehensive evidence.")
-            try:
-                from app.core.database import SessionLocal
-                from app.models.document import DocumentChunk
-                db = SessionLocal()
-                try:
-                    query_filter = []
-                    if selected_doc_ids and len(selected_doc_ids) > 0:
-                        query_filter.append(DocumentChunk.document_id.in_(selected_doc_ids))
-                    else:
-                        query_filter.append((DocumentChunk.user_id == user_id) | (DocumentChunk.user_id == 1))
-
-                    fetch_limit = 25 if is_summary_query else max(top_k, 12)
-                    sql_chunks = db.query(DocumentChunk).filter(*query_filter).order_by(DocumentChunk.chunk_index.asc()).limit(fetch_limit).all()
-                    
-                    if sql_chunks:
-                        existing_ids = {c.get("vector_id") for c in candidates}
-                        for chunk in sql_chunks:
-                            v_id = chunk.vector_id or f"chunk_{chunk.id}"
-                            if v_id not in existing_ids:
-                                candidates.append({
-                                    "vector_id": v_id,
-                                    "content": chunk.content,
-                                    "document_id": chunk.document_id,
-                                    "page_number": chunk.page_number,
-                                    "relevance_score": 0.90
-                                })
-                finally:
-                    db.close()
-            except Exception as sql_err:
-                logger.error(f"SQL fallback chunk lookup failed: {sql_err}")
-
-        if selected_doc_ids and len(selected_doc_ids) > 0:
-            candidates = [c for c in candidates if c.get("document_id") in selected_doc_ids]
+            for chunk in sql_chunks:
+                score = cls._lexical_overlap_score(query, chunk.content)
+                if score > 0.0:
+                    candidates.append(
+                        {
+                            "vector_id": chunk.vector_id,
+                            "chunk_id": chunk.vector_id,
+                            "chunk_index": chunk.chunk_index,
+                            "content": chunk.content,
+                            "document_id": chunk.document_id,
+                            "page_number": chunk.page_number,
+                            "relevance_score": score,
+                        }
+                    )
 
         if not candidates:
             return []
 
-        # ---------------------------------------------------------
-        # 3. Ensure candidates have a relevance score
-        # ---------------------------------------------------------
-        for candidate in candidates:
-            if "relevance_score" not in candidate:
-                # Try common score field names used by vector stores.
-                if "similarity" in candidate:
-                    candidate["relevance_score"] = float(
-                        candidate["similarity"]
-                    )
-                elif "score" in candidate:
-                    candidate["relevance_score"] = float(
-                        candidate["score"]
-                    )
-                elif "distance" in candidate:
-                    # Lower distance = better match.
-                    candidate["relevance_score"] = 1.0 / (
-                        1.0 + float(candidate["distance"])
-                    )
-                else:
-                    # If VectorService doesn't provide a score,
-                    # retain the candidate rather than crashing.
-                    candidate["relevance_score"] = 1.0
-
-        # ---------------------------------------------------------
-        # 4. Sort using vector similarity
-        # ---------------------------------------------------------
-        candidates.sort(
-            key=lambda c: c.get("relevance_score", 0.0),
-            reverse=True
-        )
-
-        # ---------------------------------------------------------
-        # 5. Apply similarity threshold
-        # ---------------------------------------------------------
+        # 4. Apply similarity threshold strictly (no threshold bypass)
         filtered_results = [
-            candidate
-            for candidate in candidates
-            if candidate.get("relevance_score", 0.0)
-            >= similarity_threshold
+            c for c in candidates if float(c.get("relevance_score", 0.0)) >= similarity_threshold
         ]
+        if not filtered_results:
+            return []
 
-        # ---------------------------------------------------------
-        # 6. Resilient fallback (only for normal/default thresholds)
-        if not filtered_results and candidates and similarity_threshold < 0.85:
-            logger.info(
-                f"No candidates passed similarity threshold "
-                f"{similarity_threshold}. "
-                f"Using top {top_k} candidates as fallback."
-            )
-
-            filtered_results = candidates[:top_k]
-
-        # ---------------------------------------------------------
-        # 7. Remove duplicate content
-        # ---------------------------------------------------------
+        # 5. Deduplicate identical content, keeping highest similarity candidate
+        filtered_results.sort(key=lambda c: float(c.get("relevance_score", 0.0)), reverse=True)
         seen_contents = set()
-        deduplicated = []
-
+        deduplicated: List[Dict[str, Any]] = []
         for candidate in filtered_results:
-            content = candidate.get("content", "")
-
-            normalized_content = content.strip().lower()
-
-            if not normalized_content:
+            normalized = (candidate.get("content") or "").strip().lower()
+            if not normalized or normalized in seen_contents:
                 continue
+            seen_contents.add(normalized)
+            deduplicated.append(candidate)
 
-            if normalized_content not in seen_contents:
-                seen_contents.add(normalized_content)
-                deduplicated.append(candidate)
+        # 6. Explicit reranking ONLY when configured via RERANKING_ENABLED=true
+        if RerankerService.is_enabled() and len(deduplicated) > 1:
+            rerank_pool = deduplicated[: max(top_k * 2, 10)]
+            passages = [c["content"] for c in rerank_pool]
+            rerank_scores = RerankerService.rerank(query, passages)
+            for item, r_score in zip(rerank_pool, rerank_scores):
+                vec_score = float(item.get("relevance_score", 0.0))
+                item["vector_score"] = vec_score
+                item["rerank_score"] = r_score
+                item["relevance_score"] = round(0.35 * vec_score + 0.65 * r_score, 4)
+            rerank_pool.sort(key=lambda c: float(c.get("relevance_score", 0.0)), reverse=True)
+            deduplicated = rerank_pool
 
-        # ---------------------------------------------------------
-        # 8. Return final results
-        # ---------------------------------------------------------
         results = deduplicated[:top_k]
-
-        logger.info(
-            f"Retrieved {len(results)} chunks for query context."
-        )
-
+        logger.info(f"Retrieved {len(results)} chunks for query context.")
         return results

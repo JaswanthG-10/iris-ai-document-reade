@@ -16,12 +16,13 @@ import {
   ChevronDown,
   ChevronUp,
   Search,
-  ExternalLink
+  ExternalLink,
+  Download,
+  AlertCircle
 } from "lucide-react";
 import { docApi, chatApi } from "../services/api";
 import type { Document, Conversation, Message, MessageSource } from "../types";
 import { AIToolsHubModal } from "../components/ui/AIToolsHubModal";
-import { RAGSummaryReport } from "../components/ui/RAGSummaryReport";
 import { AIProcessingIndicator } from "../components/ui/AIProcessingIndicator";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { Button, Skeleton, FileTypeBadge } from "../components/ui/DesignSystem";
@@ -66,6 +67,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [hoveredSource, setHoveredSource] = useState<MessageSource | null>(null);
   const [expandedSourceIds, setExpandedSourceIds] = useState<Record<number, boolean>>({});
+  const [chatError, setChatError] = useState<{ message: string; retryQuery: string } | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const docSelectorRef = useRef<HTMLDivElement | null>(null);
@@ -160,6 +162,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({
       }
 
       setInputMsg("");
+      setChatError(null);
       setLoading(true);
 
       const tempUserMsg: Message = {
@@ -189,19 +192,13 @@ export const ChatPage: React.FC<ChatPageProps> = ({
         }
         setMessages((prev) => [...prev.filter((m) => m.id !== tempUserMsg.id), tempUserMsg, reply]);
       } catch (err: any) {
-        const errMsg: Message = {
-          id: Date.now() + 1,
-          conversation_id: targetConvId,
-          role: "assistant",
-          content: `Error generating response: ${err.message || "Endpoint connection failed"}`,
-          model_name: null,
-          created_at: new Date().toISOString()
-        };
-        setMessages((prev) => [...prev, errMsg]);
+        const errText = err?.message || "Unable to reach assistant endpoint.";
+        setMessages((prev) => prev.filter((m) => m.id !== tempUserMsg.id));
+        setChatError({ message: errText, retryQuery: userText });
         toast({
           variant: "error",
           title: "Query failed",
-          description: err?.message || "Unable to reach assistant endpoint."
+          description: errText
         });
       } finally {
         setLoading(false);
@@ -309,6 +306,34 @@ export const ChatPage: React.FC<ChatPageProps> = ({
 
   const toggleExpandSource = (sourceId: number) => {
     setExpandedSourceIds((prev) => ({ ...prev, [sourceId]: !prev[sourceId] }));
+  };
+
+  const handleExportThread = () => {
+    if (messages.length === 0) return;
+    const title = activeThread?.title || "Iris AI Conversation";
+    const mdLines: string[] = [`# ${title}`, ""];
+    for (const msg of messages) {
+      mdLines.push(`## ${msg.role === "user" ? "User" : `Assistant (${msg.model_name || "LLM"})`}`, "");
+      mdLines.push(msg.content, "");
+      if (msg.sources && msg.sources.length > 0) {
+        mdLines.push("### Sources", "");
+        msg.sources.forEach((s, idx) => {
+          const docObj = documents.find((d) => d.id === s.document_id);
+          const score = s.relevance_score != null ? `${Math.round(s.relevance_score * 100)}%` : "N/A";
+          mdLines.push(
+            `- **[Doc-${idx}]** ${docObj?.display_name || `Document #${s.document_id}`} (Page ${s.page_number ?? "—"}, ${score}): "${s.supporting_excerpt}"`
+          );
+        });
+        mdLines.push("");
+      }
+    }
+    const blob = new Blob([mdLines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${title.replace(/[^a-z0-9_-]+/gi, "_")}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const renderMessageContent = (text: string, sources?: MessageSource[]) => {
@@ -589,6 +614,18 @@ export const ChatPage: React.FC<ChatPageProps> = ({
               <span>History</span>
             </Button>
 
+            {messages.length > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleExportThread}
+                title="Export conversation with citations"
+              >
+                <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <span className="hidden sm:inline">Export</span>
+              </Button>
+            )}
+
             <Button
               variant="secondary"
               size="sm"
@@ -736,24 +773,6 @@ export const ChatPage: React.FC<ChatPageProps> = ({
                       >
                         {isUser ? (
                           <div className="whitespace-pre-wrap break-words">{msg.content}</div>
-                        ) : msg.content.includes("###") ||
-                          msg.content.includes("Summary") ||
-                          msg.content.includes("Key Finding") ||
-                          msg.content.includes("Matrix") ? (
-                          <RAGSummaryReport
-                            summaryData={{
-                              summary: msg.content,
-                              key_takeaways: [
-                                "Synthesized from retrieved ChromaDB passages",
-                                "Backed by page-level source citations below"
-                              ],
-                              summary_type: "Grounded"
-                            }}
-                            docTitle={
-                              documents.find((d) => msg.sources?.[0]?.document_id === d.id)
-                                ?.display_name || "Document Intelligence Report"
-                            }
-                          />
                         ) : (
                           <div className="whitespace-pre-wrap break-words">
                             {renderMessageContent(msg.content, msg.sources)}
@@ -763,7 +782,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({
                         {!isUser && (
                           <div className="mt-3 pt-2.5 border-t border-hairline flex items-center justify-between gap-2 text-xs text-ink-muted">
                             <span className="text-[11px] font-mono">
-                              {msg.model_name || "gemini-2.0-flash"}
+                              {msg.model_name || "Assistant"}
                             </span>
                             <div className="flex items-center gap-1.5">
                               <button
@@ -812,13 +831,17 @@ export const ChatPage: React.FC<ChatPageProps> = ({
                               const isExpanded = !!expandedSourceIds[src.id];
                               const docObj = documents.find((d) => d.id === src.document_id);
 
-                              const relScore =
-                                src.relevance_score !== null ? src.relevance_score : 0.88;
-                              const confidencePercent = Math.round(relScore * 100);
+                              const relScore = src.relevance_score;
+                              const confidencePercent =
+                                relScore !== null && relScore !== undefined
+                                  ? Math.round(relScore * 100)
+                                  : null;
 
                               let badgeStyle =
                                 "bg-[var(--positive-soft)] text-[var(--positive)] border-[var(--positive)]/20";
-                              if (confidencePercent < 70) {
+                              if (confidencePercent === null) {
+                                badgeStyle = "bg-raised text-ink-muted border-hairline";
+                              } else if (confidencePercent < 70) {
                                 badgeStyle =
                                   "bg-[var(--warning-soft)] text-[var(--warning)] border-[var(--warning)]/20";
                               } else if (confidencePercent < 85) {
@@ -860,7 +883,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({
                                       <span
                                         className={`px-1.5 py-0.5 rounded text-[11px] font-mono border tabular-nums ${badgeStyle}`}
                                       >
-                                        {confidencePercent}%
+                                        {confidencePercent !== null ? `${confidencePercent}%` : "N/A"}
                                       </span>
                                       {src.document_id && onSelectDoc && (
                                         <button
@@ -920,6 +943,23 @@ export const ChatPage: React.FC<ChatPageProps> = ({
                     AI
                   </div>
                   <AIProcessingIndicator label="Retrieving citations & generating response" />
+                </div>
+              )}
+
+              {chatError && (
+                <div className="p-3.5 rounded-xl bg-[var(--danger-soft)] border border-[var(--danger)]/25 flex items-center justify-between gap-3 text-xs text-[var(--danger)]">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    <span>{chatError.message}</span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => executePromptQuery(chatError.retryQuery)}
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    <span>Retry</span>
+                  </Button>
                 </div>
               )}
             </div>

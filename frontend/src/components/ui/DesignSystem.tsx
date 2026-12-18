@@ -125,7 +125,7 @@ export type NormalizedDocState = "Uploading" | "Processing" | "Indexing" | "Read
 export function normalizeDocStatus(status: DocumentStatus | string): NormalizedDocState {
   if (status === "Uploaded") return "Uploading";
   if (status === "Validating" || status === "Extracting" || status === "Chunking") return "Processing";
-  if (status === "Embedding") return "Indexing";
+  if (status === "Embedding" || status === "Indexing") return "Indexing";
   if (status === "Ready") return "Ready";
   return "Failed";
 }

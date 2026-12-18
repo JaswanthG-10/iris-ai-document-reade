@@ -10,11 +10,14 @@ import {
   Download,
   RotateCcw,
   Sun,
-  Moon
+  Moon,
+  Activity,
+  RefreshCw
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
-import { docApi, chatApi } from "../services/api";
+import { docApi, chatApi, healthApi } from "../services/api";
+import type { HealthStatus } from "../types";
 import { Button, Card } from "../components/ui/DesignSystem";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 
@@ -51,10 +54,31 @@ export const SettingsPage: React.FC = () => {
   const [uploadAlerts, setUploadAlerts] = useState(true);
   const [processingAlerts, setProcessingAlerts] = useState(true);
 
-  // Privacy actions
+  // Privacy & Health actions
   const [exporting, setExporting] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [clearingThreads, setClearingThreads] = useState(false);
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [loadingHealth, setLoadingHealth] = useState(false);
+  const [healthError, setHealthError] = useState<string | null>(null);
+
+  const loadHealth = async () => {
+    setLoadingHealth(true);
+    setHealthError(null);
+    try {
+      const res = await healthApi.check();
+      setHealth(res);
+    } catch (err: any) {
+      setHealthError(err?.message || "Failed to reach health endpoint.");
+    } finally {
+      setLoadingHealth(false);
+    }
+  };
+
+  useEffect(() => {
+    loadHealth();
+  }, []);
 
   useEffect(() => {
     const savedPrefs = localStorage.getItem("iris_settings");
@@ -121,10 +145,16 @@ export const SettingsPage: React.FC = () => {
     setExporting(true);
     try {
       const [docs, convs] = await Promise.all([docApi.list(), chatApi.listConversations()]);
+      const threadsWithMessages = await Promise.all(
+        convs.map(async (c) => ({
+          ...c,
+          messages: await chatApi.listMessages(c.id).catch(() => [])
+        }))
+      );
       const payload = {
         exportedAt: new Date().toISOString(),
         documents: docs,
-        conversations: convs
+        conversations: threadsWithMessages
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
@@ -138,6 +168,27 @@ export const SettingsPage: React.FC = () => {
       toast({ variant: "error", title: "Export failed", description: err?.message || "Try again later." });
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleReconcileVectors = async () => {
+    setReconciling(true);
+    try {
+      const res = await docApi.reconcileVectors();
+      toast({
+        variant: "success",
+        title: "Vector index reconciled",
+        description: `Scanned ${res.scanned_vectors} vectors; removed ${res.orphans_removed} orphan(s).`
+      });
+      loadHealth();
+    } catch (err: any) {
+      toast({
+        variant: "error",
+        title: "Reconciliation failed",
+        description: err?.message || "Could not reconcile vector index."
+      });
+    } finally {
+      setReconciling(false);
     }
   };
 
@@ -478,11 +529,71 @@ export const SettingsPage: React.FC = () => {
               </div>
 
               <div className="space-y-3">
+                <div className="p-4 rounded-lg bg-canvas border border-hairline space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Activity className="w-4 h-4 text-accent" strokeWidth={1.5} />
+                      <p className="text-[13px] font-medium text-ink">Backend & provider status</p>
+                    </div>
+                    <Button variant="secondary" size="sm" onClick={loadHealth} isLoading={loadingHealth}>
+                      <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      <span>Refresh</span>
+                    </Button>
+                  </div>
+
+                  {healthError ? (
+                    <p className="text-xs text-[var(--danger)]">{healthError}</p>
+                  ) : health ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      <div className="p-2.5 rounded bg-surface border border-hairline flex justify-between">
+                        <span className="text-ink-muted">Overall</span>
+                        <span className="font-mono font-medium uppercase">{health.status}</span>
+                      </div>
+                      <div className="p-2.5 rounded bg-surface border border-hairline flex justify-between">
+                        <span className="text-ink-muted">Database</span>
+                        <span className="font-mono truncate max-w-[160px]">{health.database}</span>
+                      </div>
+                      <div className="p-2.5 rounded bg-surface border border-hairline flex justify-between">
+                        <span className="text-ink-muted">Vector DB</span>
+                        <span className="font-mono truncate max-w-[160px]">{health.vector_database}</span>
+                      </div>
+                      <div className="p-2.5 rounded bg-surface border border-hairline flex justify-between">
+                        <span className="text-ink-muted">OCR</span>
+                        <span className="font-mono">{health.ocr.available ? `ready (${health.ocr.version || "ok"})` : "unavailable"}</span>
+                      </div>
+                      <div className="p-2.5 rounded bg-surface border border-hairline flex justify-between sm:col-span-2">
+                        <span className="text-ink-muted">Embedding / LLM</span>
+                        <span className="font-mono truncate max-w-[260px]">
+                          {health.embedding_provider} · {health.generation_provider}
+                        </span>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="p-4 rounded-lg bg-canvas border border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[13px] font-medium text-ink">Reconcile vector index</p>
+                    <p className="text-xs text-ink-muted mt-0.5">
+                      Remove orphaned ChromaDB vectors that no longer belong to an active Ready document
+                    </p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    isLoading={reconciling}
+                    onClick={handleReconcileVectors}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    <span>Reconcile</span>
+                  </Button>
+                </div>
+
                 <div className="p-4 rounded-lg bg-canvas border border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <p className="text-[13px] font-medium text-ink">Export workspace data</p>
                     <p className="text-xs text-ink-muted mt-0.5">
-                      Download document metadata and conversation threads as JSON
+                      Download document metadata and full conversation messages as JSON
                     </p>
                   </div>
                   <Button

@@ -1,4 +1,4 @@
-from fastapi import HTTPException, status
+from fastapi import status
 
 class DocuMindException(Exception):
     """Base exception for all DocuMind application errors."""
@@ -31,3 +31,10 @@ class ProcessingException(DocuMindException):
     """Raised when document extraction, chunking, or embedding fails."""
     def __init__(self, message: str):
         super().__init__(message, status_code=status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+
+class ProviderException(DocuMindException):
+    """Raised when an external AI provider (embedding or generation) fails or is unconfigured."""
+    def __init__(self, message: str, provider: str = "generation", status_code: int = status.HTTP_502_BAD_GATEWAY):
+        self.provider = provider
+        super().__init__(message, status_code=status_code)

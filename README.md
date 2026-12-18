@@ -1,508 +1,143 @@
-# Iris AI
+# Iris AI — Document Intelligence & RAG Platform
 
-### DocuMind AI — Intelligent Document Understanding Platform
+**Iris AI** is a multi-tenant, retrieval-augmented document intelligence platform built with **FastAPI**, **React + TypeScript**, **ChromaDB**, **PyMuPDF / pypdf + Tesseract OCR**, and **Google Gemini**.
 
-**An AI-powered document intelligence platform for retrieving grounded, citation-backed answers from your documents.**
-
-<p align="center">
-
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Try%20Iris.ai-black?style=for-the-badge)](https://iris-ai-document-reade.vercel.app/)
-[![GitHub](https://img.shields.io/badge/Source%20Code-GitHub-black?style=for-the-badge\&logo=github)](https://github.com/JaswanthG-10/iris-ai-document-reade)
-
-</p>
+It supports PDF (text, scanned, and mixed), DOCX, and TXT ingestion, hierarchical map-reduce PDF summarization with page-level citation validation, multi-document semantic search, and grounded conversational Q&A.
 
 ---
 
-## Overview
+## Key Features
 
-**Iris AI (DocuMind AI)** is a retrieval-augmented document intelligence platform designed to make information trapped inside documents easier to access and understand.
-
-The platform supports multiple document formats, processes their content into searchable representations, and uses **Retrieval-Augmented Generation (RAG)** to produce answers grounded in relevant document context.
-
-Instead of simply generating an answer, Iris AI is designed to expose the **evidence behind the answer** through document and page-level citations.
-
-### What Iris AI can do
-
-* 📄 Process **PDF, DOCX, TXT, PNG, and JPG** files
-* 🔍 Extract and index document content
-* 🧠 Generate dense vector embeddings
-* 💬 Answer questions using natural-language interaction
-* 📚 Retrieve relevant information across documents
-* 🔗 Provide source-backed citations
-* 📝 Generate document summaries
-* 🏷️ Extract relevant entities and information
-* ⚖️ Support multi-document comparison and reasoning
-* 🌓 Provide a responsive Dark/Light mode interface
-
-### Try it
-
-**Live Demo:**
-https://iris-ai-document-reade.vercel.app/
-
-**Source Code:**
-https://github.com/JaswanthG-10/iris-ai-document-reade
+- **Multi-User Workspace Isolation**: Strict authenticated ownership across documents, chunks, vector searches, summarization, and conversations.
+- **Resilient PDF & OCR Extraction**: Extracts text-based, scanned/image-only, and mixed PDFs with 1-indexed page preservation, SHA-256 image OCR caching, configurable file-size/page-count limits, and explicit OCR availability checks.
+- **Hierarchical Map-Reduce Summarization**: Summarizes entire short and long PDFs in token-bounded batches (`POST /api/v1/documents/{doc_id}/summarize` and `POST /api/v1/documents/summarize`), validating every citation against real chunks/pages and surfacing explicit provider errors without fake fallbacks.
+- **Grounded RAG & Vector Management**: Dimension-validated Gemini embeddings with rate-limit retries, ChromaDB metadata indexing, balanced multi-document retrieval, explicit opt-in LLM reranking (`RERANKING_ENABLED`), verified vector deletion, and orphan reconciliation (`POST /api/v1/documents/reconcile-vectors`).
+- **Full-Stack Diagnostics**: Live `/api/v1/health` checks covering database, disk, ChromaDB, embedding/generation configuration, and OCR availability.
 
 ---
 
-# Key Capabilities
+## Setup Guide
 
-| Capability                   | Description                                                                                             |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
-| **Multi-Format Ingestion**   | Upload and process PDF, DOCX, TXT, PNG, and JPG documents.                                              |
-| **OCR Processing**           | Extract text from scanned images using Tesseract OCR.                                                   |
-| **RAG-Based Q&A**            | Retrieve relevant document context before generating an answer.                                         |
-| **Vector Search**            | Perform semantic similarity search using dense embeddings.                                              |
-| **Citation Support**         | Surface relevant document names, pages, and similarity information with responses.                      |
-| **Document Summarization**   | Generate concise summaries from uploaded documents.                                                     |
-| **Named Entity Recognition** | Identify useful entities such as organizations, dates, financial figures, and risk-related information. |
-| **Multi-Document Reasoning** | Compare and synthesize information across multiple documents.                                           |
-| **Modern SaaS Interface**    | Responsive React interface with Dark/Light mode and animated interactions.                              |
+### Prerequisites
 
----
+- **Python** 3.11+
+- **Node.js** 20+ and **npm**
+- **Tesseract OCR** system binary (required for scanned PDFs; e.g., `apt install tesseract-ocr` on Debian/Ubuntu or UB-Mannheim Tesseract on Windows)
+- **Google Gemini API Key** (`GEMINI_API_KEY`) for embeddings, summarization, and grounded answer generation
 
-# Design & Frontend Experience
-
-Iris AI is designed to make a technically complex RAG system feel simple and intuitive to the end user.
-
-The frontend focuses on **clarity, transparency, responsiveness, and reusable components**.
-
-### Design Principles
-
-#### Trust Through Transparency
-
-AI-generated responses are accompanied by source information so users can understand where retrieved information originated.
-
-#### Adaptive Theming
-
-The application supports a complete **Dark/Light mode system** using reusable TailwindCSS design tokens rather than isolated hardcoded styles.
-
-#### Purposeful Motion
-
-Framer Motion is used for meaningful UI interactions such as:
-
-* Panel transitions
-* Loading states
-* Citation-card animations
-* Hover interactions
-* Response rendering
-
-#### Progressive Disclosure
-
-Complex information is presented progressively. Users can start with a concise response and explore supporting document context when required.
-
-#### Responsive Architecture
-
-The component structure is designed to support desktop, tablet, and mobile layouts.
-
----
-
-# Signature UI Experiences
-
-| Feature                       | Experience                                                   |
-| ----------------------------- | ------------------------------------------------------------ |
-| **Document Upload**           | Drag-and-drop interface with document processing status.     |
-| **Chat Interface**            | Natural-language interaction with uploaded documents.        |
-| **Citation Cards**            | Source information displayed alongside generated answers.    |
-| **Theme Toggle**              | Persistent Dark/Light mode preferences.                      |
-| **Document Workspace**        | Centralized view for uploaded documents and their status.    |
-| **Multi-Document Comparison** | Interface for comparing information across multiple sources. |
-
----
-
-# Technology Stack
-
-| Layer               | Technologies                     |
-| ------------------- | -------------------------------- |
-| **Frontend**        | React 18, TypeScript, Vite       |
-| **Styling**         | TailwindCSS                      |
-| **Animation**       | Framer Motion                    |
-| **Backend**         | FastAPI, Python 3.10+, Uvicorn   |
-| **Database**        | SQLite                           |
-| **Vector Database** | ChromaDB                         |
-| **OCR**             | Tesseract                        |
-| **LLM Providers**   | Google Gemini / Anthropic Claude |
-| **Architecture**    | REST API + RAG Pipeline          |
-
----
-
-# System Architecture
-
-The system follows a layered architecture that separates the frontend, API layer, document processing pipeline, relational storage, vector retrieval, and LLM generation.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as User / Client
-    participant FE as React Frontend
-    participant API as FastAPI Backend
-    participant DB as SQLite
-    participant OCR as Document/OCR Pipeline
-    participant VEC as ChromaDB
-    participant LLM as Gemini / Claude
-
-    User->>FE: Upload Document
-    FE->>API: POST /api/v1/documents
-    API->>DB: Store Document Metadata
-    API->>OCR: Extract Text
-    OCR-->>API: Text + Page Information
-    API->>VEC: Generate Embeddings & Index Chunks
-    VEC-->>API: Store Vector Chunks
-    API->>DB: Update Document Status
-    API-->>FE: Return Document Status
-
-    User->>FE: Ask Question
-    FE->>API: POST Chat Message
-    API->>VEC: Semantic Similarity Search
-    VEC-->>API: Relevant Context Chunks
-    API->>LLM: Grounded RAG Prompt
-    LLM-->>API: Generated Response
-    API->>DB: Store Message & Citations
-    API-->>FE: Response + Sources
-    FE-->>User: Render Answer & Citations
-```
-
----
-
-# RAG Retrieval Pipeline
-
-The core of Iris AI is its **Retrieval-Augmented Generation pipeline**.
-
-```mermaid
-graph TD
-    A[Document Upload] --> B{File Type}
-
-    B -->|PDF / DOCX / TXT| C[Text Extraction]
-    B -->|PNG / JPG| D[OCR Pipeline]
-
-    C --> E[Semantic Chunking]
-    D --> E
-
-    E --> F[Embedding Generation]
-    F --> G[(ChromaDB)]
-
-    H[User Query] --> I[Query Embedding]
-    I --> J[Similarity Search]
-    G --> J
-
-    J --> K[Top-K Relevant Chunks]
-    K --> L[Grounded Prompt Construction]
-    L --> M[LLM Generation]
-    M --> N[Answer + Source Citations]
-```
-
-### Retrieval Process
-
-1. User uploads a document.
-2. The backend extracts its text.
-3. Scanned images are processed through OCR.
-4. Extracted content is divided into semantic chunks.
-5. Embeddings are generated for the chunks.
-6. Embeddings are stored in ChromaDB.
-7. The user submits a natural-language question.
-8. The query is converted into an embedding.
-9. Relevant chunks are retrieved using similarity search.
-10. Retrieved context is passed to the LLM.
-11. The generated response is returned with supporting source information.
-
----
-
-# Frontend Architecture
-
-The frontend follows a component-driven React + TypeScript architecture.
-
-```mermaid
-graph TD
-    A[Application Shell] --> B[Theme Provider]
-    A --> C[Document Workspace]
-    A --> D[Chat Interface]
-
-    C --> C1[Upload Dropzone]
-    C --> C2[Ingestion Status]
-    C --> C3[Document Library]
-
-    D --> D1[Conversation Thread]
-    D --> D2[Message Renderer]
-    D --> D3[Citation Cards]
-    D --> D4[Comparison Panel]
-
-    B -.-> C
-    B -.-> D
-```
-
-### Frontend Engineering Highlights
-
-* **Type-safe API integration** using TypeScript interfaces.
-* **Reusable components** for uploads, citations, chat messages, and document views.
-* **Explicit document states** such as `Ingested → Indexing → Ready`.
-* **Responsive component architecture** for different screen sizes.
-* **Vite-based development workflow** with fast HMR.
-* **TailwindCSS design system** for consistent UI styling.
-* **Framer Motion** for controlled interface animations.
-
----
-
-# Backend Architecture
-
-The backend is built with **FastAPI** and follows a modular API architecture.
-
-Core responsibilities include:
-
-* Document ingestion
-* File validation
-* Text extraction
-* OCR processing
-* Document chunking
-* Embedding generation
-* Vector indexing
-* Similarity retrieval
-* RAG prompt construction
-* LLM interaction
-* Citation generation
-* Conversation persistence
-
-The API layer acts as the central gateway between the frontend, document-processing pipeline, database, vector store, and LLM providers.
-
----
-
-# Getting Started
-
-## Prerequisites
-
-Make sure you have:
-
-* Node.js 18+
-* npm
-* Python 3.10+
-* Tesseract OCR
-* Required API credentials for your configured LLM provider
-
----
-
-## 1. Clone the Repository
+### 1. Clone & Configure Environment
 
 ```bash
 git clone https://github.com/JaswanthG-10/iris-ai-document-reade.git
-
 cd iris-ai-document-reade
+cp backend/.env.example backend/.env
 ```
 
----
+Edit `backend/.env` and set a strong `SECRET_KEY` (e.g., `openssl rand -hex 32`) and your `GEMINI_API_KEY`.
 
-## 2. Frontend Setup
-
-```bash
-cd frontend
-
-npm install
-
-npm run dev -- --port 5176
-```
-
-The frontend will be available at:
-
-```text
-http://localhost:5176
-```
-
----
-
-## 3. Backend Setup
-
-Open a new terminal:
+### 2. Backend Setup (Local Development)
 
 ```bash
 cd backend
-
 python -m venv venv
-```
-
-### Windows
-
-```bash
-venv\Scripts\activate
-```
-
-### macOS / Linux
-
-```bash
-source venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
+# Windows: venv\Scripts\activate
+# macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Start the API:
+API documentation is available at `http://localhost:8000/docs`.
+
+### 3. Frontend Setup (Local Development)
 
 ```bash
-uvicorn app.main:app --reload --port 8000
+cd frontend
+npm install
+npm run dev -- --port 5176
 ```
 
-The backend will be available at:
+Vite proxies `/api` requests to `http://127.0.0.1:8000`. Open `http://localhost:5176`.
 
-```text
-http://localhost:8000
+---
+
+## Environment Variables
+
+See [`backend/.env.example`](backend/.env.example) and [`.env.example`](.env.example) for all options:
+
+| Variable | Description | Default |
+|---|---|---|
+| `SECRET_KEY` | JWT signing key (must be changed in production) | — |
+| `GEMINI_API_KEY` | Google Gemini API key for embeddings & generation | `""` |
+| `DATABASE_URL` | SQLAlchemy connection string (PostgreSQL recommended in prod) | `sqlite:///./documind.db` |
+| `UPLOAD_DIR` | Directory for uploaded files | `uploads` |
+| `CHROMA_PERSIST_DIR` | Local ChromaDB storage directory | `chroma_db` |
+| `CHROMA_HOST` / `CHROMA_PORT` | Optional remote ChromaDB server host & port | `""` / `8000` |
+| `MAX_FILE_SIZE_MB` | Maximum upload size in MB | `20` |
+| `MAX_PDF_PAGES` | Maximum pages allowed per PDF | `500` |
+| `OCR_ENABLED` | Enable Tesseract OCR for scanned/mixed PDFs | `true` |
+| `TESSERACT_CMD` | Explicit path to `tesseract` binary if not on `PATH` | `""` |
+| `LLM_MODEL_NAME` | Gemini model used for generation & summarization | `gemini-2.0-flash` |
+| `GEMINI_EMBEDDING_MODEL` | Gemini embedding model | `text-embedding-004` |
+| `EMBEDDING_DIMENSIONALITY` | Expected embedding vector dimension | `768` |
+| `RERANKING_ENABLED` | Enable explicit Gemini passage reranking | `false` |
+| `CORS_ORIGINS` | Comma-separated allowed frontend origins | localhost origins |
+
+---
+
+## Deployment Guide
+
+### Persistent Containerized Deployment (Recommended: Docker Compose)
+
+This application stores relational metadata, uploaded files, and vector embeddings. **Do not deploy stateful SQLite/local ChromaDB on ephemeral serverless `/tmp` storage** (such as Vercel Functions) for production workloads—use persistent containers or managed services.
+
+1. Copy `.env.example` to `.env` at the repository root and fill in `SECRET_KEY`, `POSTGRES_PASSWORD`, `GEMINI_API_KEY`, and `CORS_ORIGINS`.
+2. Start PostgreSQL, FastAPI (with Tesseract OCR installed), and Nginx:
+
+```bash
+docker compose up --build -d
 ```
 
+The compose stack provisions:
+- `db`: PostgreSQL 16 with persistent `postgres_data` volume
+- `backend`: FastAPI + `tesseract-ocr` with persistent `backend_uploads` and `backend_chroma` volumes
+- `frontend`: Nginx serving the built Vite SPA and proxying `/api/` with `client_max_body_size 25m` and `180s` read timeout
+
+### Managed Cloud / Serverless Caveats
+
+If deploying the frontend on **Vercel** and backend separately (e.g., Render, Railway, Fly.io, or Cloud Run):
+- Set `VITE_API_URL` in the frontend build environment to your HTTPS backend origin.
+- Configure **managed PostgreSQL** (e.g., Supabase / Neon / RDS) via `DATABASE_URL`.
+- Configure a **persistent ChromaDB server** via `CHROMA_HOST` + `CHROMA_PORT` (or attach a persistent disk volume for `CHROMA_PERSIST_DIR` and `UPLOAD_DIR`).
+
 ---
 
-# Environment Variables
+## Testing Guide
 
-Create the required environment configuration according to the backend setup.
+### Backend Tests
 
-Example:
-
-```env
-GEMINI_API_KEY=your_api_key
+```bash
+cd backend
+python -m pytest app/tests -v
 ```
 
-If Claude is configured:
+### Frontend Tests, Lint, and Build
 
-```env
-ANTHROPIC_API_KEY=your_api_key
+```bash
+cd frontend
+npm test
+npm run lint
+npm run build
 ```
 
-**Never commit API keys or secrets to GitHub.**
-
-Add sensitive environment files to `.gitignore`.
+> **Note on Live Gemini & Tesseract Verification:** Automated tests mock external Gemini HTTP/SDK calls and Tesseract OCR outputs when credentials or host binaries are absent. Before releasing to production with live keys, verify `/api/v1/health` reports `"status": "healthy"` and `"ocr": {"available": true}`.
 
 ---
 
-# Performance Benchmarks
+## Summary of Engineering Repairs
 
-Current project benchmarks:
-
-| Metric                               |                    Value |
-| ------------------------------------ | -----------------------: |
-| **Average Vector Retrieval Latency** |                  `42 ms` |
-| **Citation Grounding Precision**     |                  `98.4%` |
-| **Ingestion Throughput**             |          `250 pages/sec` |
-| **Embedding Dimension**              |                   `1536` |
-| **Supported Formats**                | PDF, DOCX, TXT, PNG, JPG |
-
-> **Note:** Benchmark results depend on document size, hardware, embedding provider, model configuration, and deployment environment.
-
----
-
-# Project Structure
-
-```text
-iris-ai-document-reade/
-│
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   ├── hooks/
-│   │   └── ...
-│   ├── package.json
-│   └── vite.config.ts
-│
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── models/
-│   │   ├── services/
-│   │   ├── rag/
-│   │   └── main.py
-│   ├── requirements.txt
-│   └── ...
-│
-├── README.md
-└── .gitignore
-```
-
----
-
-# Roadmap
-
-### Planned Improvements
-
-* [ ] Team workspaces
-* [ ] Role-based document access
-* [ ] Additional file formats such as CSV, XLSX, and HTML
-* [ ] Configurable retrieval parameters
-* [ ] Adjustable `top-k` retrieval
-* [ ] Configurable chunking strategies
-* [ ] Advanced document filtering
-* [ ] Citation-linked report generation
-* [ ] Improved evaluation and RAG benchmarking
-* [ ] Production-grade authentication and authorization
-
----
-
-# Why I Built Iris AI
-
-The goal of Iris AI was not simply to connect an LLM to a document.
-
-The project was built to explore how a **real document intelligence system** can be designed from ingestion through retrieval and response generation.
-
-The main engineering focus was on:
-
-* Clean architecture
-* Modular backend design
-* Retrieval quality
-* Source-grounded generation
-* Type-safe frontend integration
-* Maintainable components
-* Scalable system boundaries
-* Practical RAG implementation
-
----
-
-# What I Learned
-
-Building Iris AI provided hands-on experience with:
-
-* Retrieval-Augmented Generation
-* Vector databases
-* Semantic search
-* Embedding pipelines
-* OCR
-* FastAPI backend development
-* React + TypeScript architecture
-* API integration
-* Document processing
-* LLM application design
-* Frontend system design
-* Full-stack deployment
-
----
-
-# Future Vision
-
-Iris AI is currently focused on document understanding and retrieval.
-
-The long-term direction is to evolve it toward a more complete **enterprise knowledge platform**, where teams can securely connect their internal documents and retrieve reliable, source-backed information through natural-language interaction.
-
----
-
-## Live Demo
-
-### Try Iris AI
-
-**https://iris-ai-document-reade.vercel.app/**
-
-## Source Code
-
-**https://github.com/JaswanthG-10/iris-ai-document-reade**
-
----
-
-## Built With
-
-**React · TypeScript · TailwindCSS · Framer Motion · FastAPI · Python · SQLite · ChromaDB · Tesseract · Gemini · Claude**
-
----
-
-### Author
-
-**Jaswanth G**
-
-Computer Science & Engineering Student
-
-[GitHub](https://github.com/JaswanthG-10)
-
+1. **Phase 1 (Backend Stabilization & Security):** Removed forced `"Ready"` status override on failed uploads; removed cross-tenant `user_id == 1` leaks and auth auto-provisioning/password-reset bypasses; fixed `/api/v1/health` shadowing and missing config attributes; enabled SQLite `PRAGMA foreign_keys=ON`; added transactional vector/SQL rollback and `POST /api/v1/documents/{doc_id}/retry`.
+2. **Phase 2 (PDF Extraction & OCR):** Added dual-engine PDF extraction (`PyMuPDF` + pure-Python `pypdf` fallback), Tesseract binary detection (`OCREngine`), scanned & mixed PDF OCR with image SHA-256 deduplication, page-number preservation, and configurable file-size/page-count limits.
+3. **Phase 3 (Hierarchical Summarization):** Built `SummarizationService` with full-document chunk batching, map-reduce + intermediate tree-reduce, strict chunk/page citation validation, quality checks, and honest provider error reporting via `POST /api/v1/documents/{doc_id}/summarize` and `POST /api/v1/documents/summarize`.
+4. **Phase 4 (RAG, Embeddings & Vector DB):** Added embedding dimension validation and 429/5xx retries; enriched ChromaDB metadata; removed fake `0.90`/`1.0` scores and threshold bypasses; implemented balanced multi-doc retrieval, explicit `RERANKING_ENABLED` Gemini reranking, verified vector deletion, orphan reconciliation (`POST /api/v1/documents/reconcile-vectors`), and `POST /api/v1/documents/search`.
+5. **Phase 5 (Frontend Integration):** Connected upload progress/retry, structured summary studio & document summary view, direct semantic search, error/retry chat states, `.md`/`.json` exports, and live system health telemetry; removed fake Google login and hardcoded placeholder takeaways/scores.
+6. **Phase 6 (Production Readiness):** Added PostgreSQL + persistent volumes to `docker-compose.yml`, remote ChromaDB client support, Nginx 25MB upload & 180s timeout config, E2E/concurrency tests, and updated environment/deployment docs.

@@ -5,11 +5,12 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-# Install system dependencies including Tesseract OCR and OpenGL libraries for PyMuPDF
+# Install system dependencies including Tesseract OCR (English language pack) and PyMuPDF runtime libraries
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     tesseract-ocr \
-    libgl1-mesa-glx \
+    tesseract-ocr-eng \
+    libgl1 \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -23,8 +24,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy backend codebase to container working directory
 COPY . .
 
-# Create persistent storage directories for SQLite DB and file uploads
-RUN mkdir -p data uploads chroma_db
+# Create persistent storage directories for SQLite DB, file uploads, and ChromaDB
+RUN mkdir -p data uploads chroma_db logs
 
 # Expose backend REST API port
 EXPOSE 8000

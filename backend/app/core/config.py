@@ -23,12 +23,30 @@ DEFAULT_CHROMA_DIR = (
 )
 
 
+def _env_bool(name: str, default: bool = False) -> bool:
+    val = os.getenv(name)
+    if val is None:
+        return default
+    return val.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_int(name: str, default: int) -> int:
+    val = os.getenv(name)
+    if val is None or not val.strip():
+        return default
+    try:
+        return int(val.strip())
+    except ValueError:
+        return default
+
+
 class Settings(BaseModel):
-    PROJECT_NAME: str = "DocuMind AI"
+    PROJECT_NAME: str = Field(default_factory=lambda: os.getenv("PROJECT_NAME", "Iris AI"))
     API_V1_STR: str = "/api/v1"
+    DEBUG: bool = Field(default_factory=lambda: _env_bool("DEBUG", False))
 
     # ---------------------------------------------------------
-    # Security
+    # Security & CORS
     # ---------------------------------------------------------
     SECRET_KEY: str = Field(
         default_factory=lambda: os.getenv(
@@ -36,10 +54,16 @@ class Settings(BaseModel):
             "supersecretkey_change_me_in_production",
         )
     )
-
-    ALGORITHM: str = "HS256"
-
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
+    ALGORITHM: str = Field(default_factory=lambda: os.getenv("ALGORITHM", "HS256"))
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(
+        default_factory=lambda: _env_int("ACCESS_TOKEN_EXPIRE_MINUTES", 60 * 24 * 7)
+    )
+    CORS_ORIGINS: str = Field(
+        default_factory=lambda: os.getenv(
+            "CORS_ORIGINS",
+            "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5176,http://127.0.0.1:5176,http://localhost:3000,http://127.0.0.1:3000",
+        )
+    )
 
     # ---------------------------------------------------------
     # Database
@@ -52,7 +76,7 @@ class Settings(BaseModel):
     )
 
     # ---------------------------------------------------------
-    # File storage
+    # File storage & Limits
     # ---------------------------------------------------------
     UPLOAD_DIR: Path = Field(
         default_factory=lambda: Path(
@@ -62,9 +86,22 @@ class Settings(BaseModel):
             )
         )
     )
+    MAX_FILE_SIZE_MB: int = Field(default_factory=lambda: _env_int("MAX_FILE_SIZE_MB", 20))
+    MAX_PDF_PAGES: int = Field(default_factory=lambda: _env_int("MAX_PDF_PAGES", 500))
 
     # ---------------------------------------------------------
-    # ChromaDB
+    # OCR Configuration
+    # ---------------------------------------------------------
+    OCR_ENABLED: bool = Field(default_factory=lambda: _env_bool("OCR_ENABLED", True))
+    OCR_MIXED_PAGES: bool = Field(default_factory=lambda: _env_bool("OCR_MIXED_PAGES", True))
+    OCR_MIN_TEXT_CHARS: int = Field(default_factory=lambda: _env_int("OCR_MIN_TEXT_CHARS", 20))
+    OCR_DPI: int = Field(default_factory=lambda: _env_int("OCR_DPI", 200))
+    OCR_TIMEOUT_SECONDS: int = Field(default_factory=lambda: _env_int("OCR_TIMEOUT_SECONDS", 30))
+    OCR_MIN_IMAGE_DIM: int = Field(default_factory=lambda: _env_int("OCR_MIN_IMAGE_DIM", 64))
+    TESSERACT_CMD: str = Field(default_factory=lambda: os.getenv("TESSERACT_CMD", ""))
+
+    # ---------------------------------------------------------
+    # ChromaDB (Local Persistent or Remote HttpClient)
     # ---------------------------------------------------------
     CHROMA_PERSIST_DIR: str = Field(
         default_factory=lambda: os.getenv(
@@ -72,9 +109,12 @@ class Settings(BaseModel):
             DEFAULT_CHROMA_DIR,
         )
     )
+    CHROMA_HOST: str = Field(default_factory=lambda: os.getenv("CHROMA_HOST", ""))
+    CHROMA_PORT: int = Field(default_factory=lambda: _env_int("CHROMA_PORT", 8000))
+    CHROMA_SSL: bool = Field(default_factory=lambda: _env_bool("CHROMA_SSL", False))
 
     # ---------------------------------------------------------
-    # Gemini Embeddings
+    # Gemini Embeddings & Reranking
     # ---------------------------------------------------------
     EMBEDDING_MODEL_NAME: str = Field(
         default_factory=lambda: os.getenv(
@@ -88,15 +128,40 @@ class Settings(BaseModel):
             "text-embedding-004",
         )
     )
+    EMBEDDING_DIMENSIONALITY: int = Field(
+        default_factory=lambda: _env_int("EMBEDDING_DIMENSIONALITY", 768)
+    )
+    RERANKING_ENABLED: bool = Field(default_factory=lambda: _env_bool("RERANKING_ENABLED", False))
+    RERANK_MODEL_NAME: str = Field(
+        default_factory=lambda: os.getenv(
+            "RERANK_MODEL_NAME",
+            "gemini-2.0-flash",
+        )
+    )
 
     # ---------------------------------------------------------
-    # Gemini API
+    # Gemini Generation API & Summarization
     # ---------------------------------------------------------
     GEMINI_API_KEY: str = Field(
         default_factory=lambda: os.getenv(
             "GEMINI_API_KEY",
             "",
         )
+    )
+    LLM_MODEL_NAME: str = Field(
+        default_factory=lambda: os.getenv(
+            "LLM_MODEL_NAME",
+            "gemini-2.0-flash",
+        )
+    )
+    LLM_TIMEOUT_SECONDS: int = Field(
+        default_factory=lambda: _env_int("LLM_TIMEOUT_SECONDS", 30)
+    )
+    SUMMARIZATION_BATCH_CHARS: int = Field(
+        default_factory=lambda: _env_int("SUMMARIZATION_BATCH_CHARS", 12000)
+    )
+    SUMMARIZATION_MAX_RETRIES: int = Field(
+        default_factory=lambda: _env_int("SUMMARIZATION_MAX_RETRIES", 2)
     )
 
     class Config:

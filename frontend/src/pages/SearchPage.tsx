@@ -10,8 +10,8 @@ import {
   Loader2,
   AlertCircle
 } from "lucide-react";
-import { chatApi } from "../services/api";
-import type { Document, Message } from "../types";
+import { docApi } from "../services/api";
+import type { Document, SemanticSearchResponse } from "../types";
 import { useCollections } from "../context/CollectionsContext";
 import {
   Button,
@@ -38,9 +38,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   const [collectionFilter, setCollectionFilter] = useState<string>("All");
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [lastQuery, setLastQuery] = useState<string>("");
-  const [resultMessage, setResultMessage] = useState<Message | null>(null);
-  const [searchConvId, setSearchConvId] = useState<number | null>(null);
+  const [searchResponse, setSearchResponse] = useState<SemanticSearchResponse | null>(null);
 
   const readyDocs = useMemo(
     () => documents.filter((d) => d.status === "Ready"),
@@ -79,20 +77,13 @@ export const SearchPage: React.FC<SearchPageProps> = ({
 
     setSearching(true);
     setSearchError(null);
-    setLastQuery(targetQuery);
 
     try {
-      let convId = searchConvId;
-      if (!convId) {
-        const conv = await chatApi.createConversation("Semantic Search Session");
-        convId = conv.id;
-        setSearchConvId(convId);
-      }
-
-      const reply = await chatApi.submitQuestion(convId, targetQuery, scopedDocIds);
-      setResultMessage(reply);
+      const response = await docApi.search(targetQuery, scopedDocIds, 10, 0.15);
+      setSearchResponse(response);
     } catch (err: any) {
       setSearchError(err?.message || "Semantic search failed. Please check backend connectivity.");
+      setSearchResponse(null);
     } finally {
       setSearching(false);
     }
@@ -118,7 +109,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           Semantic Search
         </h1>
         <p className="text-[13px] text-ink-secondary">
-          Search across indexed document passages by meaning, not just exact keywords, with page-level relevance scores.
+          Search across indexed document passages by vector similarity with page-level relevance scores.
         </p>
       </div>
 
@@ -158,7 +149,6 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           </Button>
         </form>
 
-        {/* Quick File Name Matches */}
         {matchingFileNames.length > 0 && (
           <div className="pt-3 border-t border-hairline space-y-2">
             <div className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
@@ -182,7 +172,6 @@ export const SearchPage: React.FC<SearchPageProps> = ({
         )}
       </Card>
 
-      {/* Error State */}
       {searchError && (
         <div className="p-4 rounded-xl bg-[var(--danger-soft)] border border-[var(--danger)]/25 flex items-center gap-3 text-xs text-[var(--danger)]">
           <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
@@ -190,7 +179,6 @@ export const SearchPage: React.FC<SearchPageProps> = ({
         </div>
       )}
 
-      {/* Results Area */}
       {searching ? (
         <Card className="p-8 flex flex-col items-center justify-center text-center space-y-3">
           <Loader2 className="w-6 h-6 text-accent animate-spin" strokeWidth={1.75} />
@@ -201,99 +189,78 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             </p>
           </div>
         </Card>
-      ) : resultMessage ? (
-        <div className="space-y-5">
-          {/* Synthesized Overview */}
-          <Card className="p-5 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-hairline">
-              <div>
-                <div className="text-[11px] font-medium uppercase tracking-wider text-accent">
-                  Search synthesis
-                </div>
-                <h2 className="text-sm font-semibold text-ink mt-0.5">
-                  Results for "{lastQuery}"
-                </h2>
-              </div>
+      ) : searchResponse ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-ink flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-accent" strokeWidth={1.75} />
+              <span>
+                Matched Passages ({searchResponse.total_hits}) for "{searchResponse.query}"
+              </span>
+              <span className="text-[11px] font-mono font-normal text-ink-muted px-2 py-0.5 rounded bg-canvas border border-hairline">
+                {searchResponse.reranked ? "Vector + Reranked" : "Vector similarity"}
+              </span>
+            </h2>
 
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => onOpenChatWithQuery(lastQuery, scopedDocIds)}
-              >
-                <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.5} />
-                <span>Continue in AI Assistant</span>
-              </Button>
-            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onOpenChatWithQuery(searchResponse.query, scopedDocIds)}
+            >
+              <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Ask AI Assistant about this</span>
+            </Button>
+          </div>
 
-            <div className="text-[13px] text-ink leading-relaxed whitespace-pre-wrap">
-              {resultMessage.content}
-            </div>
-          </Card>
-
-          {/* Ranked Source Passages */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-accent" strokeWidth={1.75} />
-                <span>
-                  Matched Passages ({resultMessage.sources?.length || 0})
-                </span>
-              </h3>
-            </div>
-
-            {!resultMessage.sources || resultMessage.sources.length === 0 ? (
-              <EmptyStateBlock
-                icon={Search}
-                title="No relevant passages found"
-                description="Try broadening your search terms or clearing the collection filter."
-              />
-            ) : (
-              <div className="grid grid-cols-1 gap-3">
-                {resultMessage.sources.map((src, idx) => {
-                  const docObj = documents.find((d) => d.id === src.document_id);
-                  const score = Math.round((src.relevance_score ?? 0.85) * 100);
-                  return (
-                    <Card key={src.id || idx} className="p-4 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="px-1.5 py-0.5 rounded bg-accent-soft text-accent font-mono text-[11px] font-medium border border-accent/20">
-                            #{idx + 1}
-                          </span>
-                          <FileText className="w-4 h-4 text-ink-muted shrink-0" strokeWidth={1.5} />
-                          <span className="text-[13px] font-semibold text-ink truncate">
-                            {docObj?.display_name || `Document #${src.document_id}`}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="px-2 py-0.5 rounded bg-canvas border border-hairline font-mono text-[11px] text-ink-secondary tabular-nums">
-                            Page {src.page_number ?? 1}
-                          </span>
-                          <span className="px-2 py-0.5 rounded bg-[var(--positive-soft)] border border-[var(--positive)]/20 font-mono text-[11px] text-[var(--positive)] tabular-nums">
-                            {score}% match
-                          </span>
-                          {src.document_id && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => onSelectDoc(src.document_id!)}
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
-                              <span>Open</span>
-                            </Button>
-                          )}
-                        </div>
+          {searchResponse.results.length === 0 ? (
+            <EmptyStateBlock
+              icon={Search}
+              title="No relevant passages found"
+              description="No chunks met the similarity threshold. Try broadening your search terms or clearing the collection filter."
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-3">
+              {searchResponse.results.map((hit, idx) => {
+                const scorePercent = Math.round(hit.relevance_score * 100);
+                return (
+                  <Card key={`${hit.chunk_id}-${idx}`} className="p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="px-1.5 py-0.5 rounded bg-accent-soft text-accent font-mono text-[11px] font-medium border border-accent/20">
+                          #{idx + 1}
+                        </span>
+                        <FileText className="w-4 h-4 text-ink-muted shrink-0" strokeWidth={1.5} />
+                        <span className="text-[13px] font-semibold text-ink truncate">
+                          {hit.document_name}
+                        </span>
                       </div>
 
-                      <p className="text-[13px] text-ink-secondary leading-relaxed border-l-2 border-accent/35 pl-3">
-                        "{src.supporting_excerpt}"
-                      </p>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="px-2 py-0.5 rounded bg-canvas border border-hairline font-mono text-[11px] text-ink-secondary tabular-nums">
+                          Page {hit.page_number ?? "—"}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-[var(--positive-soft)] border border-[var(--positive)]/20 font-mono text-[11px] text-[var(--positive)] tabular-nums">
+                          {scorePercent}% match
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onSelectDoc(hit.document_id)}
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          <span>Open</span>
+                        </Button>
+                      </div>
+                    </div>
+
+                    <p className="text-[13px] text-ink-secondary leading-relaxed border-l-2 border-accent/35 pl-3">
+                      "{hit.content}"
+                    </p>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
         </div>
       ) : (
         <Card className="p-6 space-y-4">

@@ -1,30 +1,55 @@
 version: '3.8'
 
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: iris_postgres
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-iris}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-iris_dev_password}
+      - POSTGRES_DB=${POSTGRES_DB:-iris_ai}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-iris} -d ${POSTGRES_DB:-iris_ai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   backend:
     build: ./backend
-    container_name: documind_backend
+    container_name: iris_backend
     ports:
       - "8000:8000"
     environment:
-      - SECRET_KEY=documind_default_fallback_jwt_signing_key_secret_2026
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY in .env before starting Docker Compose}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-iris}:${POSTGRES_PASSWORD:-iris_dev_password}@db:5432/${POSTGRES_DB:-iris_ai}
+      - UPLOAD_DIR=/app/uploads
+      - CHROMA_PERSIST_DIR=/app/chroma_db
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost,http://localhost:80,http://localhost:5173,http://localhost:5176}
+      - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-20}
+      - MAX_PDF_PAGES=${MAX_PDF_PAGES:-500}
+      - OCR_ENABLED=${OCR_ENABLED:-true}
     volumes:
-      - backend_data:/app/data
       - backend_uploads:/app/uploads
       - backend_chroma:/app/chroma_db
-    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
 
   frontend:
     build: ./frontend
-    container_name: documind_frontend
+    container_name: iris_frontend
     ports:
       - "80:80"
     depends_on:
       - backend
-    restart: always
+    restart: unless-stopped
 
 volumes:
-  backend_data:
+  postgres_data:
   backend_uploads:
   backend_chroma:

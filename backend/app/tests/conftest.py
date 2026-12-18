@@ -49,12 +49,13 @@ def fixture_db_session():
     Base.metadata.create_all(bind=engine)
     connection = engine.connect()
     transaction = connection.begin()
-    session = TestingSessionLocal(bind=connection)
+    session = TestingSessionLocal(bind=connection, join_transaction_mode="create_savepoint")
     
     yield session
     
     session.close()
-    transaction.rollback()
+    if transaction.is_active:
+        transaction.rollback()
     connection.close()
     Base.metadata.drop_all(bind=engine)
 
