@@ -1,4 +1,3 @@
-import psutil
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -6,6 +5,7 @@ from app.core.database import get_db
 from app.core.config import settings
 from app.extractors.pdf_extractor import OCREngine
 from app.services.vector_service import VectorService
+from app.workers.celery_app import get_worker_health
 
 router = APIRouter()
 
@@ -35,8 +35,8 @@ def check_health(response: Response, db: Session = Depends(get_db)):
         critical_failure = True
         disk_status = f"unavailable: {str(e)}"
 
-    # 3. Vector database (ChromaDB) connectivity
-    vector_health = VectorService.health_check()
+    # 3. Vector database (ChromaDB) connectivity (lightweight heartbeat ping)
+    vector_health = VectorService.health_check(include_count=False)
     vector_status = vector_health.get("status", "unavailable")
     if vector_status != "connected":
         critical_failure = True
@@ -51,11 +51,16 @@ def check_health(response: Response, db: Session = Depends(get_db)):
         embedding_provider_status = "unavailable (missing GEMINI_API_KEY)"
         generation_provider_status = "unavailable (missing GEMINI_API_KEY)"
 
-    # 5. OCR capability
+    # 5. OCR capability (uses TTL cache to avoid spawning subprocess on every probe)
     ocr_info = OCREngine.get_status()
 
-    # 6. Local system resources
+    # 6. Background workflow worker health (Celery/Redis or local thread mode)
+    worker_info = get_worker_health()
+
+    # 7. Local system resources (lazy psutil import)
     try:
+        import psutil
+
         system_info = {
             "cpu_percent": psutil.cpu_percent(),
             "memory_percent": psutil.virtual_memory().percent,
@@ -87,6 +92,7 @@ def check_health(response: Response, db: Session = Depends(get_db)):
             "version": ocr_info["version"],
             "reason": ocr_info["reason"],
         },
+        "worker": worker_info,
         "system": system_info,
         "config": {
             "embedding_model": settings.EMBEDDING_MODEL_NAME,

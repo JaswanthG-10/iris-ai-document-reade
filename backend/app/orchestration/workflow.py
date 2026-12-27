@@ -10,6 +10,7 @@ from typing import Callable, List, Optional
 from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import OrchestratorAgent
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.exceptions import NotFoundException, ValidationException
 from app.models.workflow import AgentWorkflow
@@ -249,6 +250,24 @@ class WorkflowManager:
             self._execute_workflow(workflow_id, user_id, req, doc_ids, db=db)
             db.refresh(row)
             return _record_to_result(row)
+
+        if settings.WORKFLOW_EXECUTOR == "celery" and settings.CELERY_BROKER_URL:
+            try:
+                from app.workers.tasks import execute_workflow_task
+
+                if execute_workflow_task is not None:
+                    execute_workflow_task.delay(
+                        workflow_id,
+                        user_id,
+                        req.model_dump(mode="json"),
+                    )
+                    return _record_to_summary(row)
+            except Exception as exc:
+                logger.warning(
+                    "Failed to enqueue workflow %s via Celery (%s); falling back to local thread.",
+                    workflow_id,
+                    type(exc).__name__,
+                )
 
         with self._lock:
             self._cancel_flags[workflow_id] = threading.Event()

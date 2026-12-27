@@ -177,6 +177,36 @@ class Settings(BaseModel):
         default_factory=lambda: _env_int("SUMMARIZATION_MAX_RETRIES", 2)
     )
 
+    # ---------------------------------------------------------
+    # Durable Background Workflows (Redis + Celery)
+    # ---------------------------------------------------------
+    REDIS_URL: str = Field(default_factory=lambda: os.getenv("REDIS_URL", ""))
+    CELERY_BROKER_URL: str = Field(
+        default_factory=lambda: os.getenv("CELERY_BROKER_URL", os.getenv("REDIS_URL", ""))
+    )
+    CELERY_RESULT_BACKEND: str = Field(
+        default_factory=lambda: os.getenv("CELERY_RESULT_BACKEND", os.getenv("REDIS_URL", ""))
+    )
+    WORKFLOW_EXECUTOR: str = Field(
+        default_factory=lambda: (
+            os.getenv("WORKFLOW_EXECUTOR", "").strip().lower()
+            or (
+                "celery"
+                if (os.getenv("CELERY_BROKER_URL") or os.getenv("REDIS_URL"))
+                else "thread"
+            )
+        )
+    )
+    WORKFLOW_TASK_MAX_RETRIES: int = Field(
+        default_factory=lambda: _env_int("WORKFLOW_TASK_MAX_RETRIES", 2)
+    )
+    WORKFLOW_TASK_SOFT_TIME_LIMIT: int = Field(
+        default_factory=lambda: _env_int("WORKFLOW_TASK_SOFT_TIME_LIMIT", 240)
+    )
+    WORKFLOW_TASK_TIME_LIMIT: int = Field(
+        default_factory=lambda: _env_int("WORKFLOW_TASK_TIME_LIMIT", 300)
+    )
+
     class Config:
         arbitrary_types_allowed = True
 
