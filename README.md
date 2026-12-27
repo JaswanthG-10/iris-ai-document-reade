@@ -1,8 +1,31 @@
-# Iris AI — Document Intelligence & RAG Platform
+# Iris AI — Multi-Agent Document Intelligence Platform
 
-**Iris AI** is a multi-tenant, retrieval-augmented document intelligence platform built with **FastAPI**, **React + TypeScript**, **ChromaDB**, **PyMuPDF / pypdf + Tesseract OCR**, and **Google Gemini**.
+**Iris AI** is a multi-tenant, multi-agent document intelligence and RAG platform built with **FastAPI**, **React + TypeScript**, **ChromaDB**, **PyMuPDF / pypdf + Tesseract OCR**, and **Google Gemini**.
 
-It supports PDF (text, scanned, and mixed), DOCX, and TXT ingestion, hierarchical map-reduce PDF summarization with page-level citation validation, multi-document semantic search, and grounded conversational Q&A.
+It combines an intent-routing **Orchestrator Agent** with specialised agents for **Document Extraction**, **OCR**, **Research & Retrieval**, **Analysis**, **Summarization**, **Comparison**, and **Citation Verification**.
+
+---
+
+## Multi-Agent Architecture
+
+- **Orchestrator Agent** (`backend/app/agents/orchestrator.py`) — classifies user intent, builds a minimal execution plan (avoiding unnecessary agents), executes the state graph with timeouts, retries, and cooperative cancellation, and synthesizes the final response.
+- **Document Extraction Agent** (`extraction_agent.py`) — extracts PDF/DOCX/TXT metadata, page counts, headings, and table-like lines; reuses existing indexed chunks when available and runs multi-document inspection in parallel.
+- **OCR Agent** (`ocr_agent.py`) — skips automatically when text extraction succeeds; runs Tesseract OCR only on scanned/image-only pages and reports quality warnings/unavailability honestly.
+- **Research & Retrieval Agent** (`research_agent.py`) — searches ChromaDB via `RetrievalService` with strict tenant isolation, balanced multi-doc retrieval, and lexical fallback when embeddings are unavailable.
+- **Analysis Agent** (`analysis_agent.py`) — identifies patterns, trends, contradictions, and explanations while explicitly separating verifiable facts from interpretations.
+- **Summarization Agent** (`summarization_agent.py`) — supports `executive`, `short`, `detailed`, `section_wise`, `key_findings`, `definitions`, `action_items`, and `study_notes` modes.
+- **Comparison Agent** (`comparison_agent.py`) — compares multiple documents across methodologies, findings, metrics, similarities, differences, and conflicts, producing structured comparison matrices.
+- **Verification Agent** (`verification_agent.py`) — deterministically validates citations, chunk IDs, document ownership, and page references against SQL records, flagging fabricated or insufficient evidence.
+
+**Orchestration Decision:** `langgraph` is not currently installed in the deployment environment, so the platform uses a lightweight, typed, LangGraph-inspired state graph under `backend/app/orchestration/` (`state.py`, `router.py`, `graph.py`, `workflow.py`) paired with a provider-agnostic `LLMProvider` abstraction (`backend/app/services/llm_provider.py`, backed by `GeminiLLMProvider`).
+
+### Multi-Agent Workflow APIs
+
+- `POST /api/v1/workflows` — launch a multi-agent workflow (`202 Accepted` async background execution by default, or `run_sync: true` for inline `200 OK` result)
+- `GET /api/v1/workflows` — list recent workflows owned by the authenticated user
+- `GET /api/v1/workflows/{workflow_id}` — live workflow progress and per-agent task statuses
+- `GET /api/v1/workflows/{workflow_id}/result` — full synthesized result, verified citations, comparison table, and verification report
+- `POST /api/v1/workflows/{workflow_id}/cancel` — cooperative cancellation for active workflows
 
 ---
 

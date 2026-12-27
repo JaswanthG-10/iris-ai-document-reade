@@ -13,7 +13,8 @@ import {
   Moon,
   LogOut,
   ChevronUp,
-  Keyboard
+  Keyboard,
+  Workflow
 } from "lucide-react";
 import { IrisMark } from "../ui/DesignSystem";
 import { useAuth } from "../../context/AuthContext";
@@ -57,6 +58,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const primaryNav = [
     { id: "dashboard" as NavigationTab, label: "Overview", icon: Home },
     { id: "library" as NavigationTab, label: "My Documents", icon: FolderOpen, badge: documentCount },
+    { id: "agents" as NavigationTab, label: "Multi-Agent Lab", icon: Workflow },
     { id: "chat" as NavigationTab, label: "AI Assistant", icon: MessageSquare },
     { id: "search" as NavigationTab, label: "Search", icon: Search },
     { id: "collections" as NavigationTab, label: "Collections", icon: Layers }

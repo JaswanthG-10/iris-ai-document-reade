@@ -173,9 +173,113 @@ export interface Collection {
   createdAt: string;
 }
 
+export type WorkflowIntent =
+  | "summarize"
+  | "compare"
+  | "analyze"
+  | "research"
+  | "qa"
+  | "extract"
+  | "contradictions";
+
+export type WorkflowStatusValue = "queued" | "running" | "completed" | "failed" | "cancelled";
+
+export type AgentStatusValue = "pending" | "running" | "completed" | "skipped" | "failed" | "cancelled";
+
+export type SummaryMode =
+  | "executive"
+  | "short"
+  | "detailed"
+  | "section_wise"
+  | "key_findings"
+  | "definitions"
+  | "action_items"
+  | "study_notes";
+
+export interface AgentCitation {
+  document_id: number;
+  document_name: string;
+  chunk_id: string | null;
+  db_chunk_id: number | null;
+  page_number: number | null;
+  relevance_score: number | null;
+  supporting_excerpt: string;
+  verified: boolean;
+}
+
+export interface AgentExecutionStatus {
+  agent: string;
+  label: string;
+  status: AgentStatusValue;
+  message: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  duration_ms: number | null;
+  attempts: number;
+  error: string | null;
+}
+
+export interface ComparisonRow {
+  dimension: string;
+  values: Record<string, string>;
+  assessment: string;
+  citations: AgentCitation[];
+}
+
+export interface VerificationReport {
+  verified: boolean;
+  groundedness_score: number;
+  total_citations_checked: number;
+  valid_citations: number;
+  fabricated_citations: number;
+  invalid_page_references: number;
+  unsupported_claims: string[];
+  insufficient_evidence: boolean;
+  notes: string[];
+}
+
+export interface WorkflowRequest {
+  task: string;
+  document_ids?: number[];
+  intent?: WorkflowIntent;
+  summary_mode?: SummaryMode;
+  top_k?: number;
+  similarity_threshold?: number;
+  run_sync?: boolean;
+}
+
+export interface WorkflowSummary {
+  workflow_id: string;
+  task: string;
+  intent: WorkflowIntent;
+  status: WorkflowStatusValue;
+  current_step: string;
+  selected_document_ids: number[];
+  plan: string[];
+  agent_statuses: AgentExecutionStatus[];
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+export interface WorkflowResult extends WorkflowSummary {
+  final_answer: string;
+  citations: AgentCitation[];
+  verification: VerificationReport | null;
+  summary: Record<string, any> | null;
+  analysis: Record<string, any> | null;
+  comparison: Record<string, any> | null;
+  comparison_table: ComparisonRow[];
+  warnings: string[];
+  evidence_count: number;
+  generated_at: string;
+}
+
 export type NavigationTab =
   | "dashboard"
   | "library"
+  | "agents"
   | "chat"
   | "search"
   | "collections"

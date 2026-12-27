@@ -6,8 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
-from app.core.database import engine
+from app.core.database import engine, ensure_performance_indexes
 from app.core.exceptions import DocuMindException, ProviderException
+from app.core.http_client import close_http_client
 from app.core.logging import logger, setup_logging
 from app.models.base import Base
 
@@ -42,12 +43,14 @@ async def lifespan(app: FastAPI):
 
     try:
         Base.metadata.create_all(bind=engine)
-        logger.info("Database tables initialized successfully.")
+        ensure_performance_indexes(engine)
+        logger.info("Database tables and indexes initialized successfully.")
     except Exception as exc:
         logger.exception("Database initialization failed (%s)", type(exc).__name__)
 
     yield
 
+    close_http_client()
     logger.info("Stopping Iris AI Platform...")
 
 
@@ -181,7 +184,7 @@ def read_root():
     }
 
 
-from app.api import auth, chat, documents, health
+from app.api import auth, chat, documents, health, workflows
 
 app.include_router(
     auth.router,
@@ -205,4 +208,10 @@ app.include_router(
     chat.router,
     prefix=f"{settings.API_V1_STR}/chat",
     tags=["Chat"],
+)
+
+app.include_router(
+    workflows.router,
+    prefix=f"{settings.API_V1_STR}/workflows",
+    tags=["Multi-Agent Workflows"],
 )

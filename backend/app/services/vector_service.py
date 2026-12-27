@@ -1,7 +1,7 @@
 import logging
 import threading
+import time
 from typing import Any, Dict, List, Optional
-import chromadb
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -16,6 +16,8 @@ class VectorService:
 
     _client = None
     _collection = None
+    _count_cache: tuple[int, float, int] | None = None  # (collection_obj_id, expires_at, count)
+    _COUNT_CACHE_TTL = 5.0
     _lock = threading.RLock()
     COLLECTION_NAME = "documind_chunks"
 
@@ -26,6 +28,8 @@ class VectorService:
             with cls._lock:
                 if cls._client is None:
                     try:
+                        import chromadb  # Lazy import cuts ~7s cold startup latency
+
                         if settings.CHROMA_HOST and settings.CHROMA_HOST.strip():
                             logger.info(
                                 f"Connecting to remote ChromaDB server {settings.CHROMA_HOST}:{settings.CHROMA_PORT}..."
@@ -121,6 +125,7 @@ class VectorService:
                     documents=documents,
                     metadatas=metadatas,
                 )
+                cls._count_cache = None
             logger.info(
                 f"Successfully upserted {len(ids)} vectors to ChromaDB for document {document_id}."
             )
@@ -160,7 +165,13 @@ class VectorService:
             else:
                 where_filter = {"user_id": int(user_id)}
 
-            total_in_collection = collection.count()
+            now = time.monotonic()
+            cached = cls._count_cache
+            if cached is not None and cached[0] == id(collection) and cached[1] > now:
+                total_in_collection = cached[2]
+            else:
+                total_in_collection = collection.count()
+                cls._count_cache = (id(collection), now + cls._COUNT_CACHE_TTL, total_in_collection)
             if total_in_collection == 0:
                 return []
 
@@ -223,6 +234,7 @@ class VectorService:
                     return 0
 
                 collection.delete(where=where_filter)
+                cls._count_cache = None
 
                 # Verify removal; if partial leftovers remain, delete explicitly by IDs
                 remaining = collection.get(where=where_filter)
@@ -277,6 +289,7 @@ class VectorService:
         if orphan_ids:
             with cls._lock:
                 collection.delete(ids=orphan_ids)
+                cls._count_cache = None
             logger.info(f"Reconciled and deleted {len(orphan_ids)} orphaned vector(s) from ChromaDB.")
 
         return {
@@ -286,19 +299,20 @@ class VectorService:
         }
 
     @classmethod
-    def health_check(cls) -> dict:
+    def health_check(cls, include_count: bool = True) -> dict:
         """Checks ChromaDB client connectivity and collection availability."""
         try:
             client = cls.get_client()
             heartbeat = client.heartbeat()
             collection = cls.get_collection()
-            count = collection.count()
-            return {
+            payload = {
                 "status": "connected",
                 "heartbeat": heartbeat,
                 "collection": cls.COLLECTION_NAME,
-                "vector_count": count,
             }
+            if include_count:
+                payload["vector_count"] = collection.count()
+            return payload
         except Exception as e:
             logger.error(f"ChromaDB health check failed: {str(e)}")
             return {

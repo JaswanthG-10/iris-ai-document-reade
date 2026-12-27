@@ -3,6 +3,7 @@ from app.models.user import User
 from app.models.document import Document, DocumentChunk
 from app.models.job import ProcessingJob
 from app.models.chat import Conversation, Message, MessageSource
+from app.models.workflow import AgentWorkflow
 
 __all__ = [
     "Base",
@@ -12,5 +13,6 @@ __all__ = [
     "ProcessingJob",
     "Conversation",
     "Message",
-    "MessageSource"
+    "MessageSource",
+    "AgentWorkflow",
 ]

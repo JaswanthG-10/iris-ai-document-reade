@@ -56,6 +56,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         return "Overview";
       case "library":
         return "My Documents";
+      case "agents":
+        return "Multi-Agent Lab";
       case "chat":
         return "AI Assistant";
       case "search":

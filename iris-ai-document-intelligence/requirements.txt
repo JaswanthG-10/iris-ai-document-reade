@@ -1,0 +1,13 @@
+# Optional dependencies for scripts/extract_document.py
+# scripts/retrieve_chunks.py and scripts/verify_citations.py use only the Python standard library.
+
+# PDF text extraction (either pymupdf or pure-Python pypdf)
+pypdf>=4.0.0
+pymupdf>=1.23.26
+
+# DOCX extraction
+python-docx>=1.1.0
+
+# Optional OCR for scanned/image-only PDFs (also requires tesseract-ocr system binary)
+pytesseract>=0.3.10
+pillow>=10.0.0
