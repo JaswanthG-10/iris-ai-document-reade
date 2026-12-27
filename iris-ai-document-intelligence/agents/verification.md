@@ -33,6 +33,7 @@ Final step before orchestrator synthesis in every workflow plan.
    - Mark valid citations `verified: true`.
 3. Scan `candidate_text` for inline `[Ev-N]` tags missing from `state.evidence` and record them as `unsupported_claims` / `fabricated_references`.
 4. Check that numeric values in `candidate_text` appear in the cited source text; report missing numbers in `unmatched_numbers`.
+   - If a flagged number was **calculated from cited values** (e.g. a difference, sum, percentage, or average), **check its arithmetic explicitly** and **label it as derived** in the final response (never present a derived figure as a direct quote).
 5. **Semantic review (required):** Read each factual claim alongside its cited chunk text and confirm the text actually supports the claim (not just matching IDs or numbers). Flag or revise any claim not entailed by the cited text.
 6. Set `references_and_numbers_ok` based on the deterministic checks and clearly note the script's scope (`verification_scope`).
 
