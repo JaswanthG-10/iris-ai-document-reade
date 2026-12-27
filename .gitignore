@@ -23,7 +23,10 @@ __pycache__/
 *.sqlite
 uploads/
 chroma_db/
+# Logs & Generated Repo Artifacts
 logs/
+backend_tree.txt
+*_tree.txt
 
 # IDE & OS
 .DS_Store

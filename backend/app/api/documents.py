@@ -1,10 +1,21 @@
+import hashlib
+import tempfile
+from pathlib import Path as FilePath
 from typing import List
+
+import anyio
 from fastapi import APIRouter, Depends, File, Path, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
+from app.core.config import settings
 from app.core.database import get_db
-from app.core.exceptions import DuplicateException, NotFoundException, ValidationException
+from app.core.exceptions import (
+    DuplicateException,
+    NotFoundException,
+    PayloadTooLargeException,
+    ValidationException,
+)
 from app.models.user import User
 from app.repositories.document_repository import DocumentRepository
 from app.schemas.document import (
@@ -29,6 +40,35 @@ from app.services.vector_service import VectorService
 router = APIRouter()
 
 ACTIVE_PROCESSING_STATUSES = {"Validating", "Extracting", "Chunking", "Embedding", "Indexing"}
+UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1 MiB
+
+
+def _create_upload_temp_file() -> tuple[FilePath, object]:
+    """Creates a temporary upload file inside UPLOAD_DIR for bounded streaming."""
+    settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(
+        mode="wb",
+        delete=False,
+        prefix=".upload_",
+        suffix=".tmp",
+        dir=str(settings.UPLOAD_DIR),
+    )
+    return FilePath(tmp.name), tmp
+
+
+def _write_chunk_and_hash(tmp_file, hasher, chunk: bytes) -> None:
+    hasher.update(chunk)
+    tmp_file.write(chunk)
+
+
+def _close_quietly(tmp_file) -> None:
+    if tmp_file is not None and not tmp_file.closed:
+        tmp_file.close()
+
+
+def _unlink_quietly(path: FilePath | None) -> None:
+    if path is not None:
+        path.unlink(missing_ok=True)
 
 
 @router.post("", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
@@ -37,14 +77,71 @@ async def upload_file(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Uploads, validates, and processes a document synchronously.
+    """Streams, validates, and processes a document without buffering oversized uploads or blocking the event loop.
 
     Returns the resulting DocumentResponse with actual processing status (`Ready` or `Failed`).
     """
-    file_bytes = await file.read()
-    db_doc = DocumentService.upload_document(db, current_user.id, file, file_bytes)
-    db_doc = DocumentService.process_document(db, db_doc.id, current_user.id)
-    return db_doc
+    max_bytes = DocumentService.max_file_size_bytes()
+    filename = file.filename or "unnamed_file"
+    content_type = file.content_type or "application/octet-stream"
+    hasher = hashlib.sha256()
+    total_bytes = 0
+    temp_path: FilePath | None = None
+    tmp_file = None
+
+    try:
+        temp_path, tmp_file = await anyio.to_thread.run_sync(
+            _create_upload_temp_file, abandon_on_cancel=False
+        )
+
+        while True:
+            read_size = min(UPLOAD_CHUNK_SIZE, max_bytes - total_bytes + 1)
+            chunk = await file.read(read_size)
+            if not chunk:
+                break
+            total_bytes += len(chunk)
+            if total_bytes > max_bytes:
+                raise PayloadTooLargeException(
+                    f"File size exceeds the limit of {settings.MAX_FILE_SIZE_MB}MB"
+                )
+            await anyio.to_thread.run_sync(
+                _write_chunk_and_hash, tmp_file, hasher, chunk, abandon_on_cancel=False
+            )
+
+        await anyio.to_thread.run_sync(
+            _close_quietly, tmp_file, abandon_on_cancel=False
+        )
+        tmp_file = None
+
+        content_hash = hasher.hexdigest()
+
+        def _persist_and_process():
+            db_doc = DocumentService.upload_document_from_path(
+                db=db,
+                user_id=current_user.id,
+                filename=filename,
+                content_type=content_type,
+                temp_path=temp_path,
+                file_size=total_bytes,
+                content_hash=content_hash,
+            )
+            return DocumentService.process_document(db, db_doc.id, current_user.id)
+
+        return await anyio.to_thread.run_sync(
+            _persist_and_process, abandon_on_cancel=False
+        )
+    finally:
+        try:
+            await file.close()
+        finally:
+            if tmp_file is not None:
+                await anyio.to_thread.run_sync(
+                    _close_quietly, tmp_file, abandon_on_cancel=False
+                )
+            if temp_path is not None:
+                await anyio.to_thread.run_sync(
+                    _unlink_quietly, temp_path, abandon_on_cancel=False
+                )
 
 
 @router.get("", response_model=List[DocumentListItem])

@@ -27,6 +27,11 @@ class ValidationException(DocuMindException):
     def __init__(self, message: str):
         super().__init__(message, status_code=status.HTTP_400_BAD_REQUEST)
 
+class PayloadTooLargeException(DocuMindException):
+    """Raised when an uploaded payload exceeds the maximum allowed size."""
+    def __init__(self, message: str):
+        super().__init__(message, status_code=413)
+
 class ProcessingException(DocuMindException):
     """Raised when document extraction, chunking, or embedding fails."""
     def __init__(self, message: str):

@@ -40,11 +40,14 @@ Edit `backend/.env` and set a strong `SECRET_KEY` (e.g., `openssl rand -hex 32`)
 ```bash
 cd backend
 python -m venv venv
-# Windows: venv\Scripts\activate
+# Windows (PowerShell): .\venv\Scripts\Activate.ps1
+# (If script execution is blocked: Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned)
 # macOS/Linux: source venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+pip install -r requirements-dev.txt
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
+
+For production installs without test dependencies, use `pip install -r requirements.txt`.
 
 API documentation is available at `http://localhost:8000/docs`.
 
@@ -66,7 +69,8 @@ See [`backend/.env.example`](backend/.env.example) and [`.env.example`](.env.exa
 
 | Variable | Description | Default |
 |---|---|---|
-| `SECRET_KEY` | JWT signing key (must be changed in production) | — |
+| `ENVIRONMENT` | Runtime environment (`development` or `production`; production enforces non-default `SECRET_KEY` and strict CORS) | `development` |
+| `SECRET_KEY` | JWT signing key (required non-default value in production) | — |
 | `GEMINI_API_KEY` | Google Gemini API key for embeddings & generation | `""` |
 | `DATABASE_URL` | SQLAlchemy connection string (PostgreSQL recommended in prod) | `sqlite:///./documind.db` |
 | `UPLOAD_DIR` | Directory for uploaded files | `uploads` |
@@ -81,6 +85,7 @@ See [`backend/.env.example`](backend/.env.example) and [`.env.example`](.env.exa
 | `EMBEDDING_DIMENSIONALITY` | Expected embedding vector dimension | `768` |
 | `RERANKING_ENABLED` | Enable explicit Gemini passage reranking | `false` |
 | `CORS_ORIGINS` | Comma-separated allowed frontend origins | localhost origins |
+| `CORS_ORIGIN_REGEX` | Optional explicit CORS origin regex | `""` |
 
 ---
 
@@ -117,6 +122,13 @@ If deploying the frontend on **Vercel** and backend separately (e.g., Render, Ra
 
 ```bash
 cd backend
+pip install -r requirements-dev.txt
+pytest
+```
+
+Or run verbose output explicitly on the test directory:
+
+```bash
 python -m pytest app/tests -v
 ```
 

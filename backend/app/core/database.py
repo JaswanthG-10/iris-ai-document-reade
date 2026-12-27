@@ -5,7 +5,7 @@ from app.core.config import settings
 
 # Determine if we are using SQLite and apply appropriate connection flags
 is_sqlite = settings.DATABASE_URL.startswith("sqlite")
-connect_args = {"check_same_thread": False} if is_sqlite else {}
+connect_args = {"check_same_thread": False, "timeout": 15} if is_sqlite else {}
 
 # Create SQLAlchemy engine
 engine = create_engine(

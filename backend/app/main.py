@@ -14,11 +14,23 @@ from app.models.base import Base
 setup_logging()
 
 
+INSECURE_DEFAULT_SECRET_KEYS = {
+    "",
+    "supersecretkey_change_me_in_production",
+    "replace_with_a_strong_random_secret_key",
+}
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("Starting Iris AI Platform...")
+    logger.info("Starting Iris AI Platform (environment=%s)...", settings.ENVIRONMENT)
 
-    if settings.SECRET_KEY == "supersecretkey_change_me_in_production":
+    if settings.SECRET_KEY.strip() in INSECURE_DEFAULT_SECRET_KEYS:
+        if settings.is_production:
+            raise RuntimeError(
+                "FATAL: Refusing to start in production with a default or empty SECRET_KEY. "
+                "Set a strong SECRET_KEY environment variable."
+            )
         logger.warning(
             "SECURITY WARNING: Using default SECRET_KEY. Set a strong SECRET_KEY environment variable in production."
         )
@@ -32,7 +44,7 @@ async def lifespan(app: FastAPI):
         Base.metadata.create_all(bind=engine)
         logger.info("Database tables initialized successfully.")
     except Exception as exc:
-        logger.exception("Database initialization failed: %s", exc)
+        logger.exception("Database initialization failed (%s)", type(exc).__name__)
 
     yield
 
@@ -49,30 +61,53 @@ app = FastAPI(
 allowed_origins = [
     origin.strip()
     for origin in settings.CORS_ORIGINS.split(",")
-    if origin.strip()
+    if origin.strip() and origin.strip() != "*"
 ]
+
+configured_origin_regex = settings.CORS_ORIGIN_REGEX.strip() or None
+if settings.is_production:
+    cors_origin_regex = configured_origin_regex
+else:
+    cors_origin_regex = (
+        configured_origin_regex or r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
+    )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_origin_regex=r"https?://.*\.vercel\.app|https?://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_origin_regex=cors_origin_regex,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
 
-def sanitize_error_details(errors):
+def _sanitize_loc(loc) -> list:
+    if not isinstance(loc, (list, tuple)):
+        return []
+    return [
+        part if isinstance(part, (str, int)) else str(type(part).__name__)
+        for part in loc
+    ]
+
+
+def sanitize_error_details(errors) -> list[dict]:
+    """Extracts only safe validation metadata, stripping raw inputs and context."""
     sanitized = []
     for err in errors:
-        err_copy = dict(err)
-        if "input" in err_copy:
-            val = err_copy["input"]
-            if isinstance(val, bytes):
-                err_copy["input"] = f"<bytes len={len(val)}>"
-            elif not isinstance(val, (str, int, float, bool, list, dict, type(None))):
-                err_copy["input"] = str(val)
-        sanitized.append(err_copy)
+        raw_input = err.get("input") if isinstance(err, dict) else None
+        msg = str(err.get("msg", "Invalid value.")) if isinstance(err, dict) else "Invalid value."
+
+        # Redact any non-trivial string input if a validator echoed it into msg.
+        if isinstance(raw_input, str) and len(raw_input) >= 4 and raw_input in msg:
+            msg = msg.replace(raw_input, "[REDACTED]")
+
+        safe_entry = {
+            "loc": _sanitize_loc(err.get("loc")) if isinstance(err, dict) else [],
+            "type": str(err.get("type", "validation_error")) if isinstance(err, dict) else "validation_error",
+            "msg": msg,
+        }
+        sanitized.append(safe_entry)
     return sanitized
 
 
@@ -81,17 +116,19 @@ async def validation_exception_handler(
     request: Request,
     exc: RequestValidationError,
 ):
+    sanitized_details = sanitize_error_details(exc.errors())
     logger.warning(
-        "Validation error on %s: %s",
+        "Validation error on %s %s: %s",
+        request.method,
         request.url.path,
-        sanitize_error_details(exc.errors()),
+        sanitized_details,
     )
 
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
             "error": "Invalid request payload or parameters.",
-            "details": sanitize_error_details(exc.errors()),
+            "details": sanitized_details,
         },
     )
 
@@ -123,18 +160,15 @@ async def generic_exception_handler(
     exc: Exception,
 ):
     logger.exception(
-        "Unhandled error on %s: %s",
+        "Unhandled error on %s %s (%s)",
+        request.method,
         request.url.path,
-        exc,
+        type(exc).__name__,
     )
-
-    content = {"error": "Internal server error."}
-    if settings.DEBUG:
-        content["detail"] = str(exc)
 
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content=content,
+        content={"error": "Internal server error."},
     )
 
 

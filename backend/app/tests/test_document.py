@@ -120,14 +120,14 @@ def test_upload_empty_file(client, auth_headers):
 
 
 def test_upload_large_file_limit(client, auth_headers):
-    """Tests that files exceeding the 20MB limit are rejected."""
+    """Tests that files exceeding the 20MB limit are rejected with HTTP 413."""
     large_content = b"a" * (20 * 1024 * 1024 + 10)
     response = client.post(
         "/api/v1/documents",
         headers=auth_headers,
         files={"file": ("huge.txt", io.BytesIO(large_content), "text/plain")},
     )
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.status_code == 413
     assert "exceeds the limit" in response.json()["error"].lower()
 
 

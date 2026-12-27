@@ -1,4 +1,5 @@
 import logging
+import threading
 from typing import Any, Dict, List, Optional
 import chromadb
 from sqlalchemy.orm import Session
@@ -15,45 +16,50 @@ class VectorService:
 
     _client = None
     _collection = None
+    _lock = threading.RLock()
     COLLECTION_NAME = "documind_chunks"
 
     @classmethod
     def get_client(cls):
         """Lazy-loads remote ChromaDB HttpClient (when CHROMA_HOST is set) or local PersistentClient."""
         if cls._client is None:
-            try:
-                if settings.CHROMA_HOST and settings.CHROMA_HOST.strip():
-                    logger.info(
-                        f"Connecting to remote ChromaDB server {settings.CHROMA_HOST}:{settings.CHROMA_PORT}..."
-                    )
-                    cls._client = chromadb.HttpClient(
-                        host=settings.CHROMA_HOST.strip(),
-                        port=settings.CHROMA_PORT,
-                        ssl=settings.CHROMA_SSL,
-                    )
-                else:
-                    logger.info(
-                        f"Initializing local ChromaDB PersistentClient at '{settings.CHROMA_PERSIST_DIR}'..."
-                    )
-                    cls._client = chromadb.PersistentClient(path=settings.CHROMA_PERSIST_DIR)
-            except Exception as e:
-                logger.error(f"Failed to initialize ChromaDB: {str(e)}", exc_info=True)
-                raise ProcessingException(f"Vector database initialization failed: {str(e)}")
+            with cls._lock:
+                if cls._client is None:
+                    try:
+                        if settings.CHROMA_HOST and settings.CHROMA_HOST.strip():
+                            logger.info(
+                                f"Connecting to remote ChromaDB server {settings.CHROMA_HOST}:{settings.CHROMA_PORT}..."
+                            )
+                            cls._client = chromadb.HttpClient(
+                                host=settings.CHROMA_HOST.strip(),
+                                port=settings.CHROMA_PORT,
+                                ssl=settings.CHROMA_SSL,
+                            )
+                        else:
+                            logger.info(
+                                f"Initializing local ChromaDB PersistentClient at '{settings.CHROMA_PERSIST_DIR}'..."
+                            )
+                            cls._client = chromadb.PersistentClient(path=settings.CHROMA_PERSIST_DIR)
+                    except Exception as e:
+                        logger.error(f"Failed to initialize ChromaDB: {str(e)}", exc_info=True)
+                        raise ProcessingException(f"Vector database initialization failed: {str(e)}")
         return cls._client
 
     @classmethod
     def get_collection(cls):
         """Retrieves or creates the chunks vector collection."""
         if cls._collection is None:
-            client = cls.get_client()
-            try:
-                cls._collection = client.get_or_create_collection(
-                    name=cls.COLLECTION_NAME,
-                    metadata={"hnsw:space": "cosine"},
-                )
-            except Exception as e:
-                logger.error(f"Failed to retrieve vector collection: {str(e)}")
-                raise ProcessingException(f"Vector collection retrieval failed: {str(e)}")
+            with cls._lock:
+                if cls._collection is None:
+                    client = cls.get_client()
+                    try:
+                        cls._collection = client.get_or_create_collection(
+                            name=cls.COLLECTION_NAME,
+                            metadata={"hnsw:space": "cosine"},
+                        )
+                    except Exception as e:
+                        logger.error(f"Failed to retrieve vector collection: {str(e)}")
+                        raise ProcessingException(f"Vector collection retrieval failed: {str(e)}")
         return cls._collection
 
     @classmethod
@@ -108,12 +114,13 @@ class VectorService:
 
         collection = cls.get_collection()
         try:
-            collection.upsert(
-                ids=ids,
-                embeddings=valid_embeddings,
-                documents=documents,
-                metadatas=metadatas,
-            )
+            with cls._lock:
+                collection.upsert(
+                    ids=ids,
+                    embeddings=valid_embeddings,
+                    documents=documents,
+                    metadatas=metadatas,
+                )
             logger.info(
                 f"Successfully upserted {len(ids)} vectors to ChromaDB for document {document_id}."
             )
@@ -209,24 +216,25 @@ class VectorService:
             ]
         }
         try:
-            existing = collection.get(where=where_filter)
-            existing_ids = existing.get("ids") or []
-            if not existing_ids:
-                return 0
+            with cls._lock:
+                existing = collection.get(where=where_filter)
+                existing_ids = existing.get("ids") or []
+                if not existing_ids:
+                    return 0
 
-            collection.delete(where=where_filter)
+                collection.delete(where=where_filter)
 
-            # Verify removal; if partial leftovers remain, delete explicitly by IDs
-            remaining = collection.get(where=where_filter)
-            remaining_ids = remaining.get("ids") or []
-            if remaining_ids:
-                collection.delete(ids=remaining_ids)
-                verify = collection.get(where=where_filter)
-                if verify.get("ids"):
-                    raise ProcessingException(
-                        f"Partial vector deletion failure for document {document_id}: "
-                        f"{len(verify['ids'])} vector(s) remained."
-                    )
+                # Verify removal; if partial leftovers remain, delete explicitly by IDs
+                remaining = collection.get(where=where_filter)
+                remaining_ids = remaining.get("ids") or []
+                if remaining_ids:
+                    collection.delete(ids=remaining_ids)
+                    verify = collection.get(where=where_filter)
+                    if verify.get("ids"):
+                        raise ProcessingException(
+                            f"Partial vector deletion failure for document {document_id}: "
+                            f"{len(verify['ids'])} vector(s) remained."
+                        )
 
             logger.info(
                 f"Purged {len(existing_ids)} vectors from ChromaDB for document {document_id}."
@@ -267,7 +275,8 @@ class VectorService:
                 orphan_ids.append(vid)
 
         if orphan_ids:
-            collection.delete(ids=orphan_ids)
+            with cls._lock:
+                collection.delete(ids=orphan_ids)
             logger.info(f"Reconciled and deleted {len(orphan_ids)} orphaned vector(s) from ChromaDB.")
 
         return {

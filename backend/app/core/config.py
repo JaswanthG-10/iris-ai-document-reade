@@ -43,6 +43,14 @@ def _env_int(name: str, default: int) -> int:
 class Settings(BaseModel):
     PROJECT_NAME: str = Field(default_factory=lambda: os.getenv("PROJECT_NAME", "Iris AI"))
     API_V1_STR: str = "/api/v1"
+    ENVIRONMENT: str = Field(
+        default_factory=lambda: os.getenv(
+            "ENVIRONMENT",
+            os.getenv("APP_ENV", "production" if IS_VERCEL else "development"),
+        )
+        .strip()
+        .lower()
+    )
     DEBUG: bool = Field(default_factory=lambda: _env_bool("DEBUG", False))
 
     # ---------------------------------------------------------
@@ -64,6 +72,11 @@ class Settings(BaseModel):
             "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5176,http://127.0.0.1:5176,http://localhost:3000,http://127.0.0.1:3000",
         )
     )
+    CORS_ORIGIN_REGEX: str = Field(default_factory=lambda: os.getenv("CORS_ORIGIN_REGEX", ""))
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT in {"prod", "production"}
 
     # ---------------------------------------------------------
     # Database

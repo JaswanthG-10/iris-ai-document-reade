@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.core.exceptions import (
     DuplicateException,
     NotFoundException,
+    PayloadTooLargeException,
     ProcessingException,
     ValidationException,
 )
@@ -56,7 +57,7 @@ class DocumentService:
             raise ValidationException("The uploaded file is empty")
         max_bytes = cls.max_file_size_bytes()
         if file_size > max_bytes:
-            raise ValidationException(
+            raise PayloadTooLargeException(
                 f"File size exceeds the limit of {settings.MAX_FILE_SIZE_MB}MB"
             )
 
@@ -73,7 +74,7 @@ class DocumentService:
             raise ValidationException(f"Unsupported MIME type '{content_type}'")
 
     @classmethod
-    def check_pdf_encrypted(cls, file_bytes: bytes, ext: str):
+    def _validate_pdf_document(cls, doc_source, ext: str, is_path: bool = False):
         """Validates PDF readability, encryption status, and page count limits."""
         if ext != ".pdf":
             return
@@ -82,7 +83,10 @@ class DocumentService:
         if fitz_mod is not None:
             doc = None
             try:
-                doc = fitz_mod.open(stream=file_bytes, filetype="pdf")
+                if is_path:
+                    doc = fitz_mod.open(str(doc_source))
+                else:
+                    doc = fitz_mod.open(stream=doc_source, filetype="pdf")
                 if doc.is_encrypted:
                     raise ValidationException("Password-protected PDFs are not supported")
                 if len(doc) == 0:
@@ -98,7 +102,8 @@ class DocumentService:
                 msg = str(e).lower()
                 if "password" in msg or "encrypted" in msg:
                     raise ValidationException("Password-protected PDFs are not supported")
-                raise ValidationException(f"Corrupted or invalid PDF format: {str(e)}")
+                logger.warning("PDF validation failed via PyMuPDF: %s", type(e).__name__)
+                raise ValidationException("Corrupted or invalid PDF format")
             finally:
                 if doc is not None:
                     try:
@@ -108,7 +113,8 @@ class DocumentService:
 
         # Pure-Python fallback via pypdf when PyMuPDF native library is unavailable
         try:
-            reader = PdfReader(io.BytesIO(file_bytes), strict=False)
+            reader_input = str(doc_source) if is_path else io.BytesIO(doc_source)
+            reader = PdfReader(reader_input, strict=False)
             if reader.is_encrypted:
                 raise ValidationException("Password-protected PDFs are not supported")
             num_pages = len(reader.pages)
@@ -121,12 +127,24 @@ class DocumentService:
         except ValidationException:
             raise
         except PdfReadError as e:
-            raise ValidationException(f"The uploaded PDF file appears to be corrupted: {str(e)}")
+            logger.warning("PDF validation failed via pypdf: %s", type(e).__name__)
+            raise ValidationException("The uploaded PDF file appears to be corrupted")
         except Exception as e:
             msg = str(e).lower()
             if "password" in msg or "encrypted" in msg:
                 raise ValidationException("Password-protected PDFs are not supported")
-            raise ValidationException(f"Corrupted or invalid PDF format: {str(e)}")
+            logger.warning("PDF validation failed via pypdf: %s", type(e).__name__)
+            raise ValidationException("Corrupted or invalid PDF format")
+
+    @classmethod
+    def check_pdf_encrypted(cls, file_bytes: bytes, ext: str):
+        """Validates PDF readability, encryption status, and page count limits from bytes."""
+        cls._validate_pdf_document(file_bytes, ext, is_path=False)
+
+    @classmethod
+    def check_pdf_encrypted_path(cls, file_path: Path, ext: str):
+        """Validates PDF readability, encryption status, and page count limits from a file path."""
+        cls._validate_pdf_document(file_path, ext, is_path=True)
 
     @classmethod
     def compute_sha256(cls, file_bytes: bytes) -> str:
@@ -134,6 +152,100 @@ class DocumentService:
         sha256_hash = hashlib.sha256()
         sha256_hash.update(file_bytes)
         return sha256_hash.hexdigest()
+
+    @classmethod
+    def _create_document_record(
+        cls,
+        db: Session,
+        user_id: int,
+        filename: str,
+        content_type: str,
+        ext: str,
+        file_size: int,
+        content_hash: str,
+        storage_path: Path,
+    ) -> Document:
+        """Persists a Document row and initial Upload job, removing storage_path on failure."""
+        try:
+            display_name = os.path.basename(filename)
+            db_doc = DocumentRepository.create(
+                db=db,
+                user_id=user_id,
+                original_name=filename,
+                display_name=display_name,
+                file_type=ext[1:],
+                mime_type=content_type,
+                size_bytes=file_size,
+                content_hash=content_hash,
+                storage_path=str(storage_path),
+                commit=False,
+            )
+            DocumentRepository.create_processing_job(
+                db, db_doc.id, "Upload", "Completed", commit=False
+            )
+            db.commit()
+            db.refresh(db_doc)
+            return db_doc
+        except IntegrityError:
+            db.rollback()
+            if storage_path.exists():
+                storage_path.unlink(missing_ok=True)
+            existing = DocumentRepository.get_by_hash(db, user_id, content_hash)
+            existing_name = existing.display_name if existing else os.path.basename(filename)
+            raise DuplicateException(
+                f"A duplicate document named '{existing_name}' has already been uploaded."
+            )
+        except Exception:
+            db.rollback()
+            if storage_path.exists():
+                storage_path.unlink(missing_ok=True)
+            raise
+
+    @classmethod
+    def upload_document_from_path(
+        cls,
+        db: Session,
+        user_id: int,
+        filename: str,
+        content_type: str,
+        temp_path: Path,
+        file_size: int,
+        content_hash: str,
+    ) -> Document:
+        """Validates a streamed temp file, moves it into storage, and creates DB records."""
+        safe_filename = filename or "unnamed_file"
+        safe_content_type = content_type or "application/octet-stream"
+        ext = Path(safe_filename).suffix.lower()
+
+        cls.validate_file_metadata(safe_filename, safe_content_type, file_size)
+        cls.check_pdf_encrypted_path(temp_path, ext)
+
+        duplicate = DocumentRepository.get_by_hash(db, user_id, content_hash)
+        if duplicate:
+            raise DuplicateException(
+                f"A duplicate document named '{duplicate.display_name}' has already been uploaded."
+            )
+
+        settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        unique_disk_name = f"{uuid.uuid4()}{ext}"
+        storage_path = settings.UPLOAD_DIR / unique_disk_name
+
+        try:
+            os.replace(temp_path, storage_path)
+        except OSError as e:
+            logger.error("Failed to move uploaded file into storage: %s", type(e).__name__)
+            raise ValidationException("Failed to write file to local storage.")
+
+        return cls._create_document_record(
+            db=db,
+            user_id=user_id,
+            filename=safe_filename,
+            content_type=safe_content_type,
+            ext=ext,
+            file_size=file_size,
+            content_hash=content_hash,
+            storage_path=storage_path,
+        )
 
     @classmethod
     def upload_document(
@@ -162,43 +274,20 @@ class DocumentService:
         try:
             with open(storage_path, "wb") as f:
                 f.write(file_bytes)
-        except IOError as e:
-            raise ValidationException(f"Failed to write file to local storage: {str(e)}")
+        except OSError as e:
+            logger.error("Failed to write uploaded file to local storage: %s", type(e).__name__)
+            raise ValidationException("Failed to write file to local storage.")
 
-        try:
-            display_name = os.path.basename(filename)
-            db_doc = DocumentRepository.create(
-                db=db,
-                user_id=user_id,
-                original_name=filename,
-                display_name=display_name,
-                file_type=ext[1:],
-                mime_type=content_type,
-                size_bytes=file_size,
-                content_hash=content_hash,
-                storage_path=str(storage_path),
-                commit=False,
-            )
-            DocumentRepository.create_processing_job(
-                db, db_doc.id, "Upload", "Completed", commit=False
-            )
-            db.commit()
-            db.refresh(db_doc)
-            return db_doc
-        except IntegrityError:
-            db.rollback()
-            if storage_path.exists():
-                storage_path.unlink(missing_ok=True)
-            existing = DocumentRepository.get_by_hash(db, user_id, content_hash)
-            existing_name = existing.display_name if existing else filename
-            raise DuplicateException(
-                f"A duplicate document named '{existing_name}' has already been uploaded."
-            )
-        except Exception:
-            db.rollback()
-            if storage_path.exists():
-                storage_path.unlink(missing_ok=True)
-            raise
+        return cls._create_document_record(
+            db=db,
+            user_id=user_id,
+            filename=filename,
+            content_type=content_type,
+            ext=ext,
+            file_size=file_size,
+            content_hash=content_hash,
+            storage_path=storage_path,
+        )
 
     @classmethod
     def process_document(cls, db: Session, doc_id: int, user_id: int) -> Document:
