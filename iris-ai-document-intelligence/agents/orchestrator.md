@@ -43,7 +43,7 @@ Activated on every request handled by the `iris-ai-document-intelligence` skill.
    - `analyze` / `research` / `qa`: `extraction → ocr* → research → analysis → verification`
 3. Skip `ocr` immediately when no document reports `needs_ocr: true`.
 4. Terminate honestly on core agent failures (`extraction`, `research`, `analysis`, `summarization`, `comparison`).
-5. Never claim parallel/autonomous sub-agents were launched in a sequential host environment.
+5. In Mode A, one host agent follows these roles sequentially unless the host explicitly supports sub-agents. Never claim parallel/autonomous sub-agents were launched in a sequential host environment.
 
 ## Expected Output Schema
 `WorkflowResult`: `workflow_id`, `task`, `intent`, `status`, `current_step`, `plan`, `agent_statuses`, `final_answer`, `documents`, `citations`, `verification`, optional `summary`, `analysis`, `comparison`, `comparison_table`, `warnings`, `evidence_count`.

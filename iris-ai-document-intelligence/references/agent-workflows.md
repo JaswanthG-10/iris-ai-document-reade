@@ -1,6 +1,6 @@
 # Agent Workflows
 
-This reference documents how the **Iris AI Document Intelligence** orchestrator routes and executes workflows across both Mode A (host-agent) and Mode B (Iris AI backend).
+This reference documents how the **Iris AI Document Intelligence** orchestrator routes and executes workflows across both Mode A (host-agent — one host agent following roles sequentially unless sub-agents are supported) and Mode B (optional Iris AI backend).
 
 ## Intent Routing Matrix
 

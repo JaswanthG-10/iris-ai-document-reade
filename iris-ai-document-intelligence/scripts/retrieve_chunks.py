@@ -65,9 +65,23 @@ def retrieve_chunks(
     chunk_overlap: int = 100,
 ) -> Dict[str, Any]:
     candidates_by_doc: Dict[int, List[Dict[str, Any]]] = {}
+    used_doc_ids: set[int] = set()
+    reassigned_ids: List[Dict[str, Any]] = []
 
     for doc in documents:
-        doc_id = int(doc.get("document_id", 1))
+        raw_doc_id = int(doc.get("document_id", 1))
+        doc_id = raw_doc_id
+        if doc_id in used_doc_ids:
+            doc_id = max(used_doc_ids, default=0) + 1
+            reassigned_ids.append(
+                {
+                    "document_name": str(doc.get("display_name") or f"Document #{doc_id}"),
+                    "original_document_id": raw_doc_id,
+                    "assigned_document_id": doc_id,
+                }
+            )
+        used_doc_ids.add(doc_id)
+
         doc_name = str(doc.get("display_name") or f"Document #{doc_id}")
         pages = doc.get("pages") or []
         doc_hits: List[Dict[str, Any]] = []
@@ -133,6 +147,7 @@ def retrieve_chunks(
         "retrieval_mode": "lexical",
         "total_hits": len(selected),
         "documents_covered": len({s["document_id"] for s in selected}),
+        "reassigned_document_ids": reassigned_ids,
         "evidence": selected,
     }
 

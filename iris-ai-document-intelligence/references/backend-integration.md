@@ -2,6 +2,16 @@
 
 Agensi.io does **not** host the Iris AI backend. When you want dense ChromaDB semantic retrieval, persistent SQLAlchemy workflow tracking, or server-side Gemini multi-agent execution, connect to a self-hosted or deployed **Iris AI** backend.
 
+## Data Sent to `IRIS_API_BASE_URL`
+
+Backend mode is **optional**. When enabled, only the following data is transmitted to your configured server:
+- `POST /api/v1/auth/login` (only when obtaining a token): email/username and password.
+- `POST /api/v1/documents`: uploaded document bytes, filename, and MIME type.
+- `POST /api/v1/workflows`: task prompt text, `document_ids`, `intent`, `summary_mode`, `top_k`, `similarity_threshold`, `run_sync`.
+- `Authorization: Bearer <IRIS_API_TOKEN>` header on every authenticated request.
+
+No data is sent anywhere in Mode A (host-agent mode), and the bundled Python scripts make zero network calls.
+
 ## Configuration Environment Variables
 
 | Variable | Description | Example |

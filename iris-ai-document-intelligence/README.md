@@ -1,8 +1,8 @@
 # Iris AI Document Intelligence
 
-A portable, Agent Skills-compatible multi-agent document intelligence skill extracted from the [Iris AI Document Intelligence Platform](https://github.com/JaswanthG-10/iris-ai-document-reade).
+A portable, Agent Skills-compatible document intelligence skill extracted from the [Iris AI Document Intelligence Platform](https://github.com/JaswanthG-10/iris-ai-document-reade).
 
-It coordinates eight specialised roles to **extract, OCR, research, analyse, summarise, compare, and verify** information from **PDF**, **DOCX**, and **TXT** documents with strict citation traceability and prompt-injection resistance.
+It defines **eight specialised roles** that **one host agent** follows sequentially (or delegates when the host explicitly supports sub-agents) to **extract, OCR, research, analyse, summarise, compare, and check citations** for **PDF**, **DOCX**, and **TXT** documents. An **optional** Iris AI backend mode is available for server-side orchestration, ChromaDB semantic retrieval, and Gemini API execution.
 
 ---
 
@@ -15,7 +15,7 @@ It coordinates eight specialised roles to **extract, OCR, research, analyse, sum
 5. **Analysis** identifies patterns, trends, contradictions, and explanations, separating verifiable facts from interpretations.
 6. **Summarization** produces structured summaries across 8 modes: `executive`, `short`, `detailed`, `section_wise`, `key_findings`, `definitions`, `action_items`, and `study_notes`.
 7. **Comparison** builds multi-document comparison matrices across methodologies, findings, metrics, similarities, differences, and conflicts.
-8. **Verification** deterministically validates cited document IDs, chunk IDs, page references, and inline `[Ev-N]` references against real source evidence.
+8. **Verification** checks citation references, page bounds, inline `[Ev-N]` tags, and numeric values deterministically via `scripts/verify_citations.py` (`references_and_numbers_ok`), and requires the verification role to compare every claim's meaning directly against the cited text.
 
 ---
 
@@ -28,11 +28,17 @@ The host AI agent follows `SKILL.md`, loads only the relevant role definitions f
 - Executes sequentially unless the host explicitly supports sub-agent delegation.
 
 ### Mode B: Iris AI Backend Execution (Optional API Integration)
-When connected to a self-hosted or deployed Iris AI backend (`IRIS_API_BASE_URL` + Bearer `IRIS_API_TOKEN`), the skill delegates execution to the backend's authenticated multi-agent workflow engine:
+**Optional.** When connected to a self-hosted or deployed Iris AI backend (`IRIS_API_BASE_URL` + Bearer `IRIS_API_TOKEN`), the skill sends the following data to your configured server:
 
+- `POST /api/v1/auth/login` (optional token exchange): email/username and password.
+- `POST /api/v1/documents`: uploaded file bytes, filename, and MIME type.
+- `POST /api/v1/workflows`: task prompt, `document_ids`, `intent`, `summary_mode`, `top_k`, `similarity_threshold`, `run_sync`.
+- `Authorization: Bearer <IRIS_API_TOKEN>` header on all authenticated calls.
+
+Endpoints:
 - `POST /api/v1/workflows` (async `202` or inline `run_sync: true` `200`)
 - `GET /api/v1/workflows/{workflow_id}` (real live agent status polling)
-- `GET /api/v1/workflows/{workflow_id}/result` (verified result + citations)
+- `GET /api/v1/workflows/{workflow_id}/result` (result + citations + verification report)
 - `POST /api/v1/workflows/{workflow_id}/cancel` (cooperative cancellation)
 
 Agensi.io does **not** host the Iris AI backend. See [`references/backend-integration.md`](references/backend-integration.md) for setup details.
@@ -77,10 +83,11 @@ python scripts/extract_document.py path/to/scan.pdf --ocr --output scan.json
 python scripts/retrieve_chunks.py extracted.json paper_b.json --query "latency and failover SLA" --top-k 6 --output evidence.json
 ```
 
-### 4. Verify citations deterministically
+### 4. Check citation references, `[Ev-N]` tags, and numeric values
 ```bash
 python scripts/verify_citations.py --sources evidence.json --draft draft_answer.json
 ```
+*(Note: this script checks references, page bounds, inline `[Ev-N]` tags, and numeric values only; the verification role must still compare each claim semantically against the cited text.)*
 
 ---
 

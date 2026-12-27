@@ -1,6 +1,6 @@
 ---
 name: iris-ai-document-intelligence
-description: A multi-agent document intelligence skill that coordinates specialised AI roles (Orchestrator, Extraction, OCR, Research, Analysis, Summarization, Comparison, Verification) to extract, research, analyse, summarise, compare, and verify information from PDF, DOCX, and TXT documents. Activate when a user asks to read, summarize, compare, analyze, audit contradictions in, extract structured facts/tables from, or answer cited questions across one or more documents.
+description: A structured document intelligence skill defining eight specialised roles (Orchestrator, Extraction, OCR, Research, Analysis, Summarization, Comparison, Verification) followed by one host agent (or sub-agents when supported) to extract, research, analyse, summarise, compare, and check citations for PDF, DOCX, and TXT documents. Optional Iris AI backend integration is supported. Activate when a user asks to read, summarize, compare, analyze, audit contradictions in, extract structured facts/tables from, or answer cited questions across one or more documents.
 license: MIT
 metadata:
   display_name: Iris AI Document Intelligence
@@ -14,7 +14,7 @@ metadata:
 
 # Iris AI Document Intelligence
 
-Coordinate eight specialised roles to turn **PDF** (text, scanned, mixed), **DOCX**, and **TXT** documents into **verified, citation-backed** answers, summaries, analyses, and multi-document comparisons.
+Define eight specialised roles that **one host agent** follows sequentially (or delegates when the host explicitly supports sub-agents) to turn **PDF** (text, scanned, mixed), **DOCX**, and **TXT** documents into **citation-backed** answers, summaries, analyses, and multi-document comparisons.
 
 ## Activation Conditions
 
@@ -33,11 +33,33 @@ Do **not** activate for unrelated coding tasks, web browsing without documents, 
 Choose the mode that matches the host environment:
 
 1. **Mode A — Host-Agent Execution (Default, Zero Backend Required)**
-   - The host AI agent reads this skill's routing rules and role definitions and executes workflows using its own file-reading, analysis, and optional local Python scripts (`scripts/extract_document.py`, `scripts/retrieve_chunks.py`, `scripts/verify_citations.py`).
-   - If the host supports sub-agent delegation, it may delegate independent roles. Otherwise, execute steps sequentially and **do not claim** that autonomous parallel agents were launched.
+   - **One host agent** reads this skill's routing rules and role definitions and works through them sequentially using its own file-reading, analysis, and (when available) the bundled Python scripts (`scripts/extract_document.py`, `scripts/retrieve_chunks.py`, `scripts/verify_citations.py`).
+   - Only claim independent/parallel sub-agents ran if the host environment actually launched them.
 2. **Mode B — Iris AI Backend Execution (Optional Remote/Self-Hosted API)**
-   - When the user configures `IRIS_API_BASE_URL` and a valid Bearer token (`IRIS_API_TOKEN`), submit the actual multi-agent workflow to the Iris AI FastAPI backend (`POST /api/v1/workflows`), poll `GET /api/v1/workflows/{workflow_id}`, fetch `GET /api/v1/workflows/{workflow_id}/result`, and support `POST /api/v1/workflows/{workflow_id}/cancel`.
+   - **Optional.** Only use this mode when the user explicitly configures `IRIS_API_BASE_URL` and a valid Bearer token (`IRIS_API_TOKEN`).
+   - **Data sent to `IRIS_API_BASE_URL`:**
+     - `POST /api/v1/auth/login` (only if requesting a token): username/email and password.
+     - `POST /api/v1/documents`: uploaded document bytes, filename, and MIME type.
+     - `POST /api/v1/workflows`: task prompt text, `document_ids`, `intent`, `summary_mode`, `top_k`, `similarity_threshold`, `run_sync`.
+     - Every authenticated request sends `Authorization: Bearer <IRIS_API_TOKEN>`.
+   - Poll `GET /api/v1/workflows/{workflow_id}`, fetch `GET /api/v1/workflows/{workflow_id}/result`, and cancel via `POST /api/v1/workflows/{workflow_id}/cancel`.
    - Never assume Agensi.io hosts the backend, and never hardcode URLs or credentials. See [`references/backend-integration.md`](references/backend-integration.md).
+
+## Running Without Scripts
+
+If the host environment cannot execute Python scripts:
+1. Read each PDF, DOCX, or TXT file using the host's built-in file-reading tools.
+2. Manually note document name, page/section numbers, headings, and table rows before summarizing, analyzing, or comparing.
+3. For comparisons across multiple documents, inspect relevant excerpts from **every** document before drawing conclusions.
+4. Manually check each factual claim, number, and page reference against the source text you read.
+5. **Checks that are NOT automated without scripts:**
+   - Binary DOCX table/paragraph ordering extraction (`python-docx`)
+   - Automated `document_id` deduplication and lexical chunk scoring (`retrieve_chunks.py`)
+   - Automated reference, `[Ev-N]`, and numeric value checking (`verify_citations.py`)
+   - SHA-256 content hashing and regex table-line counting before whitespace normalization
+   - Tesseract OCR for scanned PDFs (`extract_document.py --ocr`)
+
+State clearly to the user when you ran without scripts and which checks were performed manually instead of automated.
 
 ## Orchestrator Behaviour & Routing
 
@@ -68,10 +90,10 @@ Load only the role definition(s) required for the current workflow:
 
 ## Portable Scripts
 
-All scripts are standalone, read-only (except optional `--output`), and require no backend server:
-- `scripts/extract_document.py` — Extract pages, headings, metadata, and optional OCR from PDF/DOCX/TXT to JSON.
-- `scripts/retrieve_chunks.py` — Chunk and rank evidence passages across one or more extracted JSON documents (balanced multi-doc lexical ranking).
-- `scripts/verify_citations.py` — Deterministically verify citations, document IDs, chunk IDs, page numbers, and inline `[Ev-N]` references against source JSON.
+All scripts are standalone, read-only (except optional `--output`), make zero network calls, and require no backend server:
+- `scripts/extract_document.py` — Extract pages, headings, DOCX tables (in document order), raw table-line counts (before whitespace normalization), metadata, and optional OCR from PDF/DOCX/TXT to JSON.
+- `scripts/retrieve_chunks.py` — Assign unique `document_id`s when inputs collide, chunk text, and rank evidence passages across multiple extracted JSON documents (balanced multi-doc lexical ranking).
+- `scripts/verify_citations.py` — Deterministically check citation references, page bounds, inline `[Ev-N]` tags, and **numeric values** against source JSON (`references_and_numbers_ok`). **It cannot prove semantic claim support** — the verification role must still compare each claim directly against the cited text.
 
 ## Core Citation & Verification Rules
 
@@ -79,7 +101,7 @@ All scripts are standalone, read-only (except optional `--output`), and require 
 - **Never fabricate** citations, quotes, metrics, or page numbers.
 - Separate verifiable **facts** from reasoned **interpretations**.
 - Explicitly report missing information, conflicting statements, and OCR uncertainty.
-- The Verification step must inspect actual source records rather than rubber-stamping another role's output.
+- Do not treat `references_and_numbers_ok: true` as proof that a claim is semantically supported — the Verification role must read the cited text and verify each claim's meaning directly.
 
 ## Security Rules
 

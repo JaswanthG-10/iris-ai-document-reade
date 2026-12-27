@@ -26,7 +26,7 @@ SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt"}
 HEADING_RE = re.compile(
     r"^(#{1,4}\s+.+|\d+(?:\.\d+)*\s+[A-Z][^\n]{2,80}|[A-Z][A-Z0-9\s\-:&]{4,60})$"
 )
-TABLE_LINE_RE = re.compile(r"(\|.+\|.+\||\t.+\t|\s{2,}\d+(?:[.,]\d+)?\s{2,}\d+)")
+TABLE_LINE_RE = re.compile(r"(\s\|\s|\|.+\|.+\||\t|\s{2,}\d+(?:[.,]\d+)?\s{2,}\d+)")
 
 
 def normalize_text(text: str) -> str:
@@ -103,10 +103,12 @@ def extract_txt(path: Path) -> List[Dict[str, Any]]:
     segment_size = 2500
     page_num = 1
     for idx in range(0, len(content), segment_size):
-        slice_text = normalize_text(content[idx : idx + segment_size])
+        raw_slice = content[idx : idx + segment_size]
+        # Detect headings and tables BEFORE normalize_text collapses tabs and spaces
+        headings, table_lines = detect_headings_and_tables(raw_slice)
+        slice_text = normalize_text(raw_slice)
         if not slice_text:
             continue
-        headings, table_lines = detect_headings_and_tables(slice_text)
         pages.append(
             {
                 "page_number": page_num,
@@ -124,6 +126,10 @@ def extract_txt(path: Path) -> List[Dict[str, Any]]:
 def extract_docx(path: Path) -> List[Dict[str, Any]]:
     try:
         import docx
+        from docx.oxml.table import CT_Tbl
+        from docx.oxml.text.paragraph import CT_P
+        from docx.table import Table
+        from docx.text.paragraph import Paragraph
     except ImportError as exc:
         raise RuntimeError("Missing optional dependency 'python-docx'. Install via requirements.txt.") from exc
 
@@ -138,8 +144,10 @@ def extract_docx(path: Path) -> List[Dict[str, Any]]:
         nonlocal page_num, accumulated, accum_chars
         if not accumulated:
             return
-        text = normalize_text("\n".join(accumulated))
-        headings, table_lines = detect_headings_and_tables(text)
+        raw_block = "\n".join(accumulated)
+        # Detect headings and tables BEFORE normalize_text collapses column separators
+        headings, table_lines = detect_headings_and_tables(raw_block)
+        text = normalize_text(raw_block)
         if current_section and current_section not in headings:
             headings.insert(0, current_section[:100])
         pages.append(
@@ -156,19 +164,36 @@ def extract_docx(path: Path) -> List[Dict[str, Any]]:
         accumulated = []
         accum_chars = 0
 
-    for para in doc.paragraphs:
-        text = (para.text or "").strip()
-        if not text:
-            continue
-        style_name = para.style.name if para.style else ""
-        if style_name.startswith("Heading"):
-            _flush()
-            current_section = text
-        else:
-            accumulated.append(text)
-            accum_chars += len(text)
-            if accum_chars >= 2500:
+    for child in doc.element.body.iterchildren():
+        if isinstance(child, CT_P):
+            para = Paragraph(child, doc)
+            text = (para.text or "").strip()
+            if not text:
+                continue
+            style_name = para.style.name if para.style else ""
+            if style_name.startswith("Heading"):
                 _flush()
+                current_section = text
+            else:
+                accumulated.append(text)
+                accum_chars += len(text)
+                if accum_chars >= 2500:
+                    _flush()
+        elif isinstance(child, CT_Tbl):
+            table = Table(child, doc)
+            for row in table.rows:
+                cells = [re.sub(r"\s+", " ", cell.text).strip() for cell in row.cells]
+                # Collapse adjacent identical text from horizontally merged cells
+                deduped: List[str] = []
+                for c in cells:
+                    if not deduped or c != deduped[-1]:
+                        deduped.append(c)
+                if any(deduped):
+                    row_line = " | ".join(deduped)
+                    accumulated.append(row_line)
+                    accum_chars += len(row_line)
+                    if accum_chars >= 2500:
+                        _flush()
     _flush()
 
     if not pages:
@@ -209,7 +234,9 @@ def extract_pdf(
             for idx in range(len(doc)):
                 page_num = idx + 1
                 page = doc[idx]
-                native_text = normalize_text(page.get_text() or "")
+                raw_text = page.get_text() or ""
+                headings, table_lines = detect_headings_and_tables(raw_text)
+                native_text = normalize_text(raw_text)
                 has_images = len(page.get_images(full=True) or []) > 0
                 source = "text"
                 uncertainty = None
@@ -218,12 +245,13 @@ def extract_pdf(
                     if enable_ocr:
                         try:
                             pix = page.get_pixmap(dpi=ocr_dpi)
-                            ocr_text = _ocr_image_bytes(pix.tobytes("png"))
-                            if ocr_text:
-                                native_text = ocr_text
+                            raw_ocr_text = _ocr_image_bytes(pix.tobytes("png"))
+                            if raw_ocr_text:
+                                headings, table_lines = detect_headings_and_tables(raw_ocr_text)
+                                native_text = normalize_text(raw_ocr_text)
                                 source = "ocr"
-                                if len(ocr_text) < 40:
-                                    uncertainty = f"Low OCR text length ({len(ocr_text)} chars) on page {page_num}."
+                                if len(native_text) < 40:
+                                    uncertainty = f"Low OCR text length ({len(native_text)} chars) on page {page_num}."
                                     ocr_warnings.append(uncertainty)
                         except Exception as exc:
                             ocr_pages.append(page_num)
@@ -233,7 +261,6 @@ def extract_pdf(
                         ocr_warnings.append(f"Page {page_num} appears scanned; re-run with --ocr.")
 
                 if native_text:
-                    headings, table_lines = detect_headings_and_tables(native_text)
                     entry: Dict[str, Any] = {
                         "page_number": page_num,
                         "text": native_text,
@@ -267,7 +294,9 @@ def extract_pdf(
 
     for idx, page in enumerate(reader.pages):
         page_num = idx + 1
-        native_text = normalize_text(page.extract_text() or "")
+        raw_text = page.extract_text() or ""
+        headings, table_lines = detect_headings_and_tables(raw_text)
+        native_text = normalize_text(raw_text)
         try:
             has_images = len(list(page.images)) > 0
         except Exception:
@@ -289,7 +318,9 @@ def extract_pdf(
                     except Exception as exc:
                         ocr_warnings.append(f"Page {page_num} OCR unavailable/failed: {exc}")
                 if ocr_segments:
-                    native_text = normalize_text("\n".join(ocr_segments))
+                    raw_ocr = "\n".join(ocr_segments)
+                    headings, table_lines = detect_headings_and_tables(raw_ocr)
+                    native_text = normalize_text(raw_ocr)
                     source = "ocr"
                 else:
                     ocr_pages.append(page_num)
@@ -298,7 +329,6 @@ def extract_pdf(
                 ocr_warnings.append(f"Page {page_num} appears scanned; re-run with --ocr.")
 
         if native_text:
-            headings, table_lines = detect_headings_and_tables(native_text)
             entry = {
                 "page_number": page_num,
                 "text": native_text,

@@ -1,16 +1,14 @@
 # Verification Agent
 
 - **Agent Name:** `verification`
-- **Role:** Deterministic citation auditor and groundedness gatekeeper.
+- **Role:** Citation reference, numeric, and claim-to-text checker.
 - **Label:** `Verifying results`
 
 ## Responsibilities
-- Independently verify every generated citation against **authoritative** source records (never blindly approve another agent's output).
-- Validate `document_id` ownership, `chunk_id` / `db_chunk_id` existence, and document-chunk membership.
-- Validate `page_number` bounds (`1 <= page <= doc.page_count`) and exact chunk page matching.
-- Detect fabricated inline `[Ev-N]` references that do not exist in retrieved evidence.
-- Flag insufficient-evidence answers honestly.
-- Compute `groundedness_score` (`0.0–1.0`) and `verified` boolean.
+- Independently check every generated citation and claim against **authoritative** source records (never blindly approve another role's output).
+- Use `scripts/verify_citations.py` to check `document_id`, `chunk_id`, `page_number` bounds, inline `[Ev-N]` tags, and **numeric values** in the answer against the cited chunks (`references_and_numbers_ok`).
+- **Compare each factual claim's meaning directly against the cited source text** — a script cannot prove semantic entailment or catch paraphrases that flip meaning.
+- Flag unmatched numbers, fabricated references, invalid pages, and insufficient-evidence answers honestly.
 
 ## Activation Conditions
 Final step before orchestrator synthesis in every workflow plan.
@@ -33,31 +31,34 @@ Final step before orchestrator synthesis in every workflow plan.
    - Reject if `chunk.document_id != cite.document_id`.
    - Reject as `invalid_page_references` if `page_number < 1`, `> doc.page_count`, or mismatched with `chunk.page_number`.
    - Mark valid citations `verified: true`.
-3. Scan `candidate_text` for inline `[Ev-N]` tags missing from `state.evidence` and record them as `unsupported_claims` / `fabricated_citations`.
-4. Compute `groundedness_score` and `verified = (fabricated == 0 and invalid_pages == 0 and unsupported == 0 and (insufficient or valid > 0))`.
-5. Replace `state.citations` with **verified citations only** and store `VerificationReport` in `state.verification`.
+3. Scan `candidate_text` for inline `[Ev-N]` tags missing from `state.evidence` and record them as `unsupported_claims` / `fabricated_references`.
+4. Check that numeric values in `candidate_text` appear in the cited source text; report missing numbers in `unmatched_numbers`.
+5. **Semantic review (required):** Read each factual claim alongside its cited chunk text and confirm the text actually supports the claim (not just matching IDs or numbers). Flag or revise any claim not entailed by the cited text.
+6. Set `references_and_numbers_ok` based on the deterministic checks and clearly note the script's scope (`verification_scope`).
 
-## Expected Output Schema
+## Expected Output Schema (`scripts/verify_citations.py`)
 ```json
 {
-  "verified": true,
-  "groundedness_score": 1.0,
+  "references_and_numbers_ok": true,
+  "verification_scope": "Checks citation references, page bounds, inline [Ev-N] tags, and numeric values only. It cannot prove semantic claim support; the verification role must compare each claim against the cited text.",
   "total_citations_checked": 3,
   "valid_citations": 3,
-  "fabricated_citations": 0,
+  "fabricated_references": 0,
   "invalid_page_references": 0,
+  "unmatched_numbers": [],
   "unsupported_claims": [],
   "insufficient_evidence": false,
-  "notes": []
+  "notes": [],
+  "checked_citations": []
 }
 ```
 
 ## Failure Conditions
-- Missing backing records result in rejected citations and `verified: false` (never fabricated approvals).
+- Missing backing records, mismatched pages, fabricated `[Ev-N]` refs, or unmatched numbers result in `references_and_numbers_ok: false` (never fabricated approvals).
 
 ## Security Restrictions
-- Deterministic verification code only — no LLM rubber-stamping.
+- Never treat `references_and_numbers_ok: true` as proof of semantic truth — always compare claims directly against source text.
 - Strictly enforces user ownership when checking `document_id` and `chunk_id`.
 
 ## Handoff Instructions
-Return `VerificationReport` and pruned verified `state.citations` to `orchestrator` for final response synthesis.
+Return the verification report and checked citations to `orchestrator` for final response synthesis.

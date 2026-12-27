@@ -61,21 +61,24 @@ All workflows and standalone scripts emit structured JSON compatible with the Ir
 }
 ```
 
-## VerificationReport (from `verification` / `scripts/verify_citations.py`)
+## Verification Check Output (from `scripts/verify_citations.py`)
 
 ```json
 {
-  "verified": true,
-  "groundedness_score": 1.0,
+  "references_and_numbers_ok": true,
+  "verification_scope": "Checks citation references, page bounds, inline [Ev-N] tags, and numeric values only. It cannot prove semantic claim support; the verification role must compare each claim against the cited text.",
   "total_citations_checked": 2,
   "valid_citations": 2,
-  "fabricated_citations": 0,
+  "fabricated_references": 0,
   "invalid_page_references": 0,
+  "unmatched_numbers": [],
   "unsupported_claims": [],
   "insufficient_evidence": false,
-  "notes": []
+  "notes": [],
+  "checked_citations": []
 }
 ```
+*(Note: the Mode B Iris AI backend API returns `VerificationReport` with `verified` and `groundedness_score` fields from SQL/chunk verification.)*
 
 ## ComparisonRow (from `comparison`)
 
